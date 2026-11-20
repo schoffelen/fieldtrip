@@ -119,7 +119,7 @@ for i=1:numel(functions)
   output = cell(1, numel(cases));
   errors = cell(1, numel(cases));
   for j=1:numel(cases)
-    [output{j}, errors{j}] = runcase(cases(j));
+    [output{j}, errors{j}] = preproc_runcase(cases(j), 'matlab');
   end
   nerror = sum(~cellfun(@isempty, errors));
   filename = fullfile(outputdir, [fname '.mat']);
@@ -149,30 +149,5 @@ if strcmp(mode, 'verify')
     fprintf('all reference files are reproducible\n');
   else
     fprintf('%d out of %d functions are not reproducible\n', nfail, numel(functions));
-  end
-end
-
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-function [out, err] = runcase(c)
-% run a single case, requesting fewer outputs if the function has fewer
-out = {};
-err = '';
-if ~isempty(c.seq)
-  try
-    out = c.seq();
-  catch e
-    err = e.message;
-  end
-  return
-end
-for n=c.nout:-1:1
-  try
-    tmp = cell(1, n);
-    [tmp{:}] = feval(c.fname, c.args{:});
-    out = tmp;
-    err = '';
-    return
-  catch e
-    err = e.message;
   end
 end

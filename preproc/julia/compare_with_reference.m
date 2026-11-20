@@ -1,0 +1,153 @@
+function compare_with_reference(testCase, fname, varargin)
+
+% COMPARE_WITH_REFERENCE runs the test cases of a FT_PREPROC_xxx function (see
+% PREPROC_CASES) and compares all output arguments with the reference, i.e. with the
+% output of the original MATLAB implementation (see MAKE_REFERENCE). If the reference
+% data does not exist yet on this system, it is generated first.
+%
+% Use as
+%   compare_with_reference(testCase, fname, ...)
+% where testCase is the test case of the MATLAB unit test framework, or empty if the
+% test is run from the command line (in which case problems result in an error),
+% and fname is the name of the function, e.g. 'ft_preproc_smooth'.
+%
+% Additional options can be specified as key-value pairs
+%   backend  string, 'matlab' (default), which implementation to test
+%   signal   string, 'compat' or 'matlab', which reference to use. The default is
+%            determined from the signal processing functions that are on the path.
+%   abstol   scalar, absolute tolerance (default = 0)
+%   reltol   scalar, relative tolerance (default = 0)
+% An element is accepted if abs(actual-expected) <= abstol + reltol*abs(expected). With
+% both tolerances equal to 0 the output has to be identical to the reference.
+%
+% See also PREPROC_CASES, MAKE_REFERENCE, PREPROC_RUNCASE
+
+backend = 'matlab';
+signal  = [];
+abstol  = 0;
+reltol  = 0;
+assert(mod(numel(varargin), 2)==0, 'the options should be specified as key-value pairs');
+for i=1:2:numel(varargin)
+  switch varargin{i}
+    case 'backend', backend = varargin{i+1};
+    case 'signal',  signal  = varargin{i+1};
+    case 'abstol',  abstol  = varargin{i+1};
+    case 'reltol',  reltol  = varargin{i+1};
+    otherwise
+      error('unknown option ''%s''', varargin{i});
+  end
+end
+
+thisfolder = fileparts(mfilename('fullpath'));
+
+% which implementation of butter, filtfilt, etc. is on the path
+if isempty(signal)
+  if contains(which('butter'), fullfile('external', 'signal'))
+    signal = 'compat';
+  else
+    signal = 'matlab';
+  end
+end
+
+% generate the reference data on this system if it is not there yet
+reffile = fullfile(thisfolder, 'reference', signal, [fname '.mat']);
+if ~exist(reffile, 'file')
+  fprintf('generating the reference data for %s (%s)\n', fname, signal);
+  make_reference('signal', signal, 'functions', {fname});
+end
+ref   = load(reffile);
+cases = preproc_cases(fname);
+
+check(testCase, isequal({cases.label}, ref.labels), ...
+  sprintf('%s: the reference data is out of date, remove %s and run again', fname, fileparts(reffile)));
+if ~isequal({cases.label}, ref.labels)
+  return
+end
+
+for i=1:numel(cases)
+  where = sprintf('%s, case ''%s''', fname, cases(i).label);
+  [out, err] = preproc_runcase(cases(i), backend);
+
+  check(testCase, isempty(err)==isempty(ref.errors{i}), ...
+    sprintf('%s: error status differs from the reference (''%s'' vs ''%s'')', where, err, ref.errors{i}));
+  if ~isempty(err) || ~isempty(ref.errors{i})
+    continue
+  end
+
+  check(testCase, numel(out)==numel(ref.output{i}), ...
+    sprintf('%s: %d output arguments, expected %d', where, numel(out), numel(ref.output{i})));
+  for k=1:min(numel(out), numel(ref.output{i}))
+    [ok, msg] = isclose(out{k}, ref.output{i}{k}, abstol, reltol);
+    check(testCase, ok, sprintf('%s, output %d: %s', where, k, msg));
+  end
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function check(testCase, condition, msg)
+if isempty(testCase)
+  assert(condition, '%s', msg);
+else
+  verifyTrue(testCase, logical(condition), msg);
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function [ok, msg] = isclose(a, b, abstol, reltol)
+% recursive comparison of numeric arrays, cell-arrays and structures
+ok  = true;
+msg = '';
+if ~strcmp(class(a), class(b))
+  ok  = false;
+  msg = sprintf('class %s, expected %s', class(a), class(b));
+elseif isstruct(a)
+  if ~isequal(sort(fieldnames(a)), sort(fieldnames(b))) || ~isequal(size(a), size(b))
+    ok  = false;
+    msg = 'the structures differ in size or fields';
+    return
+  end
+  fn = fieldnames(a);
+  for i=1:numel(a)
+    for j=1:numel(fn)
+      [ok, msg] = isclose(a(i).(fn{j}), b(i).(fn{j}), abstol, reltol);
+      if ~ok
+        msg = sprintf('field %s: %s', fn{j}, msg);
+        return
+      end
+    end
+  end
+elseif iscell(a)
+  if ~isequal(size(a), size(b))
+    ok  = false;
+    msg = 'the cell-arrays differ in size';
+    return
+  end
+  for i=1:numel(a)
+    [ok, msg] = isclose(a{i}, b{i}, abstol, reltol);
+    if ~ok
+      msg = sprintf('element %d: %s', i, msg);
+      return
+    end
+  end
+elseif isnumeric(a) || islogical(a)
+  if ~isequal(size(a), size(b))
+    ok  = false;
+    msg = sprintf('size [%s], expected [%s]', num2str(size(a)), num2str(size(b)));
+  elseif abstol==0 && reltol==0
+    ok = isequaln(a, b);
+    if ~ok
+      msg = 'not identical to the reference';
+    end
+  else
+    a = double(a);
+    b = double(b);
+    close = (abs(a-b) <= abstol + reltol*abs(b)) | (isnan(a) & isnan(b)) | (a==b);
+    ok = all(close(:));
+    if ~ok
+      msg = sprintf('maximum absolute difference %g (tolerances: abs %g, rel %g)', max(abs(a(~close)-b(~close))), abstol, reltol);
+    end
+  end
+else
+  ok = isequaln(a, b);
+  if ~ok
+    msg = 'not identical to the reference';
+  end
+end

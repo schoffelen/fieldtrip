@@ -97,3 +97,16 @@ set(gca, 'xtick', 1:n, 'ytick', 1:n, 'xticklabel', opts', 'yticklabel', opts', '
 set(gcf, 'position', [230 47 993 750]);
 colorbar
 axis equal;axis tight
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testReference(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% numerical comparison with the reference output, see preproc/julia/README.md
+if nargin<1
+  testCase = [];
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+compare_with_reference(testCase, 'ft_preproc_bandpassfilter');

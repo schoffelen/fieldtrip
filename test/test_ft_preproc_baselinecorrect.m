@@ -36,3 +36,16 @@ for i=1:numel(result)
     assert(~isequal(result{i}, result{j}), 'the results %d and %d should not be equal', i, j);
   end
 end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testReference(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% numerical comparison with the reference output, see preproc/julia/README.md
+if nargin<1
+  testCase = [];
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+compare_with_reference(testCase, 'ft_preproc_baselinecorrect');

@@ -164,3 +164,16 @@ ylim( [ -0.5 1.5] )
 xlim( [ 0 4 ] )
 title(['DFT neighbour function used for mixed signal (gaussian + line noise)  - Data length = ' ...
   num2str(datlength/fs) ' s and ' num2str(datlength2/fs) ' s']);
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testReference(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% numerical comparison with the reference output, see preproc/julia/README.md
+if nargin<1
+  testCase = [];
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+compare_with_reference(testCase, 'ft_preproc_dftfilter');
