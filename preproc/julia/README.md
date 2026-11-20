@@ -37,10 +37,36 @@ Notes:
 
 ## Reference data
 
-Numerical reference outputs of the original MATLAB code (Phase 0) are stored in
-`reference/`.
+The Julia code is compared numerically against the output of the original MATLAB
+code. This reference data is **not stored in the repository** (about 11 MB per set,
+and it depends on the MATLAB version and on which signal processing functions are
+used). Everyone generates it on their own setup:
+
+    cd <fieldtrip>/preproc/julia
+    make_reference('signal', 'compat')   % uses the drop-in functions in external/signal
+    make_reference('signal', 'matlab')   % uses the Signal Processing Toolbox, if licensed
+
+This writes `reference/<signal>/ft_preproc_<name>.mat`, in a folder that is ignored by
+git. Run it again with `'mode', 'verify'` to check that the data is reproducible on
+your setup. The `compat` set is the default at the Donders; the two sets differ
+slightly because the signal processing functions are different implementations
+(up to about 1e-2 for the FIR filters and 1e-3 for the `'resample'` method).
+
+- `preproc_cases.m` defines the test cases (inputs, with fixed random seeds) for all
+  `ft_preproc_*` functions. The online functions are defined as sequences of calls.
+- `make_reference.m` runs the cases and writes the reference files.
+- Each reference file contains `labels`, `output` (per case the cell-array of output
+  arguments), `errors` (per case the error message, empty if there was none) and
+  `meta` (MATLAB version, date, FieldTrip commit, which implementation of the signal
+  processing functions was used).
 
 ## Calls leaving preproc
 
 To be filled in: inventory of the functions outside `preproc` that the MATLAB
 code calls (see the plan, section "Dependencies outside preproc").
+
+## Known issues in the original code
+
+- `ft_preproc_polyremoval` with `flag=true` calls a function `standardise` that does
+  not exist in FieldTrip, so this option errors. It is therefore not part of the test
+  cases.
