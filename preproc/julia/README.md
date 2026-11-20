@@ -4,16 +4,27 @@ Work in progress: a Julia backend for the `preproc` module, behind gateway
 functions that keep the MATLAB toolbox working unchanged. See the porting plan
 for the full description of the phases.
 
-## Toolchain (to be filled in after running the check scripts)
+## Toolchain
 
 | Component   | Version / state |
 | ----------- | --------------- |
-| MATLAB      | R2025b (Intel Mac) |
-| Julia       | 1.13.4 (x64), used throughout |
-| Mex.jl      | _fill in_ |
-| MATLAB.jl   | _fill in_ |
-| FFTW.jl     | _fill in_ |
-| DSP.jl      | _not yet installed_ |
+| MATLAB      | R2025b Update 5 (25.2.0.3177638), maci64 (Intel Mac) |
+| Julia       | 1.13.4 (x86_64), used throughout |
+| Mex.jl      | 0.1.1 (requires MATLAB.jl 0.8.x) |
+| MATLAB.jl   | 0.8.4 |
+| FFTW.jl     | 1.10.0 |
+| DSP.jl      | 0.8.7 |
+
+Verified with the check scripts: Julia is embedded in MATLAB through Mex.jl
+(`jl.eval`, `jl.call`), a `sum` and a `permutedims` round trip return the correct
+results, and FFTW and DSP load.
+
+Notes:
+
+- Functions that return a lazy wrapper (e.g. `transpose`, which returns a
+  `Transpose`) arrive in MATLAB as a `struct`. Julia code called from MATLAB must
+  return plain `Array`s.
+- Mex.jl 0.1.1 pins MATLAB.jl to 0.8.x, so MATLAB.jl stays at 0.8.4 for now.
 
 ## Check scripts
 

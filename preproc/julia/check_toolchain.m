@@ -30,10 +30,23 @@ s = jl.call('sum', A);
 result.roundtrip_sum_ok = isequal(double(s), sum(A(:)));
 fprintf('round trip sum : %d (Julia %g, MATLAB %g)\n', result.roundtrip_sum_ok, double(s), sum(A(:)));
 
-% a matrix comes back as a matrix of the same size and values
-B = jl.call('transpose', A);
+% a matrix comes back as a matrix of the same size and values. Note that
+% functions returning a lazy wrapper (e.g. Julia's transpose, which returns a
+% Transpose) arrive in MATLAB as a struct, so permutedims is used here. The
+% Julia code for the preproc module should always return plain Arrays.
+B = jl.call('permutedims', A);
 result.roundtrip_matrix_ok = isequal(B, A');
 fprintf('round trip mat : %d\n', result.roundtrip_matrix_ok);
+
+% a Julia function with a keyword argument (cumsum on a matrix needs dims)
+try
+  C = jl.callkw('cumsum', 1, A, 'dims', int64(1));
+  result.roundtrip_kwarg_ok = isequal(C, cumsum(A, 1));
+catch err
+  result.roundtrip_kwarg_ok = false;
+  fprintf('keyword call   : FAILED (%s)\n', strtok(err.message, newline));
+end
+fprintf('round trip kw  : %d\n', result.roundtrip_kwarg_ok);
 
 % packages needed later
 pkgs = {'FFTW', 'DSP'};
