@@ -1,0 +1,17 @@
+name = "FieldTripPreproc"
+uuid = "5b3a7c1e-9d24-4f6a-8e71-2c0b6d5a4f93"
+version = "0.1.0"
+authors = ["FieldTrip developers"]
+
+[deps]
+DSP = "717857b8-e6f2-59f4-9121-6e50c889abd2"
+FFTW = "7a1cc6ca-52ef-59f5-83cd-3a7055c09341"
+LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
+Statistics = "10745b16-79ce-11e8-11f9-7d13ad32a3b2"
+
+[compat]
+DSP = "0.8.7"
+FFTW = "1.10.0"
+LinearAlgebra = "1.13.0"
+Statistics = "1.11.5"
+julia = "1.10"

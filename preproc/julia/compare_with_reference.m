@@ -12,7 +12,7 @@ function compare_with_reference(testCase, fname, varargin)
 % and fname is the name of the function, e.g. 'ft_preproc_smooth'.
 %
 % Additional options can be specified as key-value pairs
-%   backend  string, 'matlab' (default), which implementation to test
+%   backend  string, 'matlab' (default) or 'julia', which implementation to test
 %   signal   string, 'compat' or 'matlab', which reference to use. The default is
 %            determined from the signal processing functions that are on the path.
 %   abstol   scalar, absolute tolerance (default = 0)

@@ -1,3 +1,6 @@
 # The numerical reference data is generated on demand with make_reference.m
 # (see README.md), it is not stored in the repository.
 reference/
+
+# Julia package: the manifest depends on the Julia version
+FieldTripPreproc/Manifest*.toml

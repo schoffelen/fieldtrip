@@ -4,6 +4,27 @@ Work in progress: a Julia backend for the `preproc` module, behind gateway
 functions that keep the MATLAB toolbox working unchanged. See the porting plan
 for the full description of the phases.
 
+## Layout
+
+    preproc/ft_preproc_<name>.m      gateways (generated, do not edit)
+    preproc/matlab/                  the original MATLAB implementations
+    preproc/matlab/private/          their private helpers (moved down with them)
+    preproc/private/                 helper of the gateways (ft_preproc_dispatch)
+    preproc/julia/                   Julia package, test cases, reference tools
+
+The gateways have the same signature as the originals with a `varargin` appended
+(`ft_preproc_dftfilter` and `ft_preproc_slidingrange` already had one). They select
+the implementation with an optional trailing key-value pair:
+
+    dat = ft_preproc_smooth(dat, n, [], 'backend', 'matlab')   % default
+    dat = ft_preproc_smooth(dat, n, [], 'backend', 'julia')    % only for the ported functions
+
+All preceding positional arguments have to be given (`[]` for the defaults). The
+gateways are generated from the originals with `python3 preproc/julia/make_gateways.py`;
+re-run it after changing the signature or the help of an original. `preproc/matlab/`
+is deliberately not on the MATLAB path (it contains functions with the same names as
+the gateways); the originals are reached through `private/ft_preproc_dispatch.m`.
+
 ## Toolchain
 
 | Component   | Version / state |
@@ -25,6 +46,32 @@ Notes:
   `Transpose`) arrive in MATLAB as a `struct`. Julia code called from MATLAB must
   return plain `Array`s.
 - Mex.jl 0.1.1 pins MATLAB.jl to 0.8.x, so MATLAB.jl stays at 0.8.4 for now.
+
+## Julia package and bridge
+
+The Julia code is the package `FieldTripPreproc` in `preproc/julia/FieldTripPreproc/`.
+Install its dependencies once per Julia version (`setup.jl` adds them to `Project.toml` and writes a `Manifest.toml`,
+which is ignored by git):
+
+    julia preproc/julia/setup.jl
+    julia --project=preproc/julia/FieldTripPreproc preproc/julia/FieldTripPreproc/test/runtests.jl   # Julia unit tests
+
+`preproc/private/ft_julia_call.m` starts the Julia that is embedded in MATLAB (Mex.jl)
+at the first call, activates the package environment, loads the package, and keeps the
+session alive. Julia errors are re-raised as MATLAB errors (identifier
+`FieldTrip:preproc:julia`). If Julia or the package is not available, the `'julia'`
+backend warns (same identifier) and falls back to the `'matlab'` backend.
+`ft_preproc_dispatch.m` lists the ported functions (`juliaported`); the others give a
+'not implemented yet' error for `'backend', 'julia'`. Ported so far: `rectify`
+(smoke test of the bridge).
+
+Compare the Julia backend with the reference data, e.g. from MATLAB in `preproc/julia`:
+
+    compare_with_reference([], 'ft_preproc_rectify', 'backend', 'julia')
+
+Conventions for the Julia functions: channels by samples matrices as in MATLAB, same
+element type out as in, NaNs propagate, and plain `Array`s as output (see the notes
+above).
 
 ## Check scripts
 
@@ -62,8 +109,20 @@ slightly because the signal processing functions are different implementations
 
 ## Calls leaving preproc
 
-To be filled in: inventory of the functions outside `preproc` that the MATLAB
-code calls (see the plan, section "Dependencies outside preproc").
+Number of calls in `preproc/matlab/*.m` and `preproc/matlab/private/*.m` (grep):
+
+| Function | Calls | Where it lives |
+| -------- | ----- | -------------- |
+| `ft_error`, `ft_warning`, `ft_info`, `ft_notification`, `ft_notice`, `ft_debug` | 65, 62, 19, 16, 3, 3 | copies in `preproc/matlab/private/`, originals in `utilities/` |
+| `nearest`, `istrue`, `keyval`, `fixname`, `ft_platform_supports`, `ft_version` | 14, 10, 3, 2, 7, 1 | copies in `preproc/matlab/private/`, originals in `utilities/` |
+| `ft_getopt` | 9 | `utilities/` only (`ft_preproc_dftfilter`, private `isalmostequal`) |
+| `ft_hastoolbox`, `ft_defaults` | 2, 3 | `utilities/ft_hastoolbox.m`, root `ft_defaults.m` |
+
+Signal Processing Toolbox functions called: `butter`, `filtfilt`, `fir1`, `firls`,
+`hilbert`, `resample`, `downsample` (drop-ins in `external/signal/`), `medfilt1` and
+`fftfilt` (no drop-in). The counts differ slightly from the plan because they now also
+include the calls between the `ft_preproc_*` functions themselves, which go through
+the gateways (default backend `'matlab'`).
 
 ## Known issues in the original code
 
