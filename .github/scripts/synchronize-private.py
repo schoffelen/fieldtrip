@@ -148,7 +148,7 @@ sync_lists = [
     'forward/private/defaultId.m',
     'inverse/private/defaultId.m',
     'plotting/private/defaultId.m',
-    'preproc/private/defaultId.m',
+    'preproc/matlab/private/defaultId.m',
     'private/defaultId.m',
     'specest/private/defaultId.m',
     'statfun/private/defaultId.m',
@@ -234,7 +234,7 @@ sync_lists = [
     'qsub/private/fexec.m'
   ],
   [
-    'preproc/private/filter_with_correction.m',
+    'preproc/matlab/private/filter_with_correction.m',
     'specest/private/filter_with_correction.m'
   ],
   [
@@ -266,19 +266,19 @@ sync_lists = [
     'plotting/private/findcluster.m'
   ],
   [
-    'preproc/private/fir_df.m',
+    'preproc/matlab/private/fir_df.m',
     'specest/private/fir_df.m'
   ],
   [
-    'preproc/private/fir_filterdcpadded.m',
+    'preproc/matlab/private/fir_filterdcpadded.m',
     'specest/private/fir_filterdcpadded.m'
   ],
   [
-    'preproc/private/firws.m',
+    'preproc/matlab/private/firws.m',
     'specest/private/firws.m'
   ],
   [
-    'preproc/private/firwsord.m',
+    'preproc/matlab/private/firwsord.m',
     'specest/private/firwsord.m'
   ],
   [
@@ -322,7 +322,7 @@ sync_lists = [
     'forward/private/fixname.m',
     'inverse/private/fixname.m',
     'plotting/private/fixname.m',
-    'preproc/private/fixname.m',
+    'preproc/matlab/private/fixname.m',
     'private/fixname.m',
     'qsub/private/fixname.m',
     'specest/private/fixname.m',
@@ -429,7 +429,7 @@ sync_lists = [
     'forward/private/ft_debug.m',
     'inverse/private/ft_debug.m',
     'plotting/private/ft_debug.m',
-    'preproc/private/ft_debug.m',
+    'preproc/matlab/private/ft_debug.m',
     'specest/private/ft_debug.m',
     'utilities/ft_debug.m'
   ],
@@ -444,7 +444,7 @@ sync_lists = [
     'forward/private/ft_error.m',
     'inverse/private/ft_error.m',
     'plotting/private/ft_error.m',
-    'preproc/private/ft_error.m',
+    'preproc/matlab/private/ft_error.m',
     'specest/private/ft_error.m',
     'utilities/ft_error.m'
   ],
@@ -543,7 +543,7 @@ sync_lists = [
     'forward/private/ft_info.m',
     'inverse/private/ft_info.m',
     'plotting/private/ft_info.m',
-    'preproc/private/ft_info.m',
+    'preproc/matlab/private/ft_info.m',
     'specest/private/ft_info.m',
     'utilities/ft_info.m'
   ],
@@ -561,7 +561,7 @@ sync_lists = [
     'forward/private/ft_notice.m',
     'inverse/private/ft_notice.m',
     'plotting/private/ft_notice.m',
-    'preproc/private/ft_notice.m',
+    'preproc/matlab/private/ft_notice.m',
     'specest/private/ft_notice.m',
     'utilities/ft_notice.m'
   ],
@@ -571,7 +571,7 @@ sync_lists = [
     'forward/private/ft_notification.m',
     'inverse/private/ft_notification.m',
     'plotting/private/ft_notification.m',
-    'preproc/private/ft_notification.m',
+    'preproc/matlab/private/ft_notification.m',
     'specest/private/ft_notification.m',
     'utilities/private/ft_notification.m'
   ],
@@ -582,16 +582,16 @@ sync_lists = [
     'forward/private/ft_platform_supports.m',
     'inverse/private/ft_platform_supports.m',
     'plotting/private/ft_platform_supports.m',
-    'preproc/private/ft_platform_supports.m',
+    'preproc/matlab/private/ft_platform_supports.m',
     'qsub/private/ft_platform_supports.m',
     'specest/private/ft_platform_supports.m'
   ],
   [
-    'preproc/ft_preproc_bandpassfilter.m',
+    'preproc/matlab/ft_preproc_bandpassfilter.m',
     'specest/private/ft_preproc_bandpassfilter.m'
   ],
   [
-    'preproc/ft_preproc_polyremoval.m',
+    'preproc/matlab/ft_preproc_polyremoval.m',
     'specest/private/ft_preproc_polyremoval.m'
   ],
   [
@@ -636,7 +636,7 @@ sync_lists = [
     'forward/private/ft_version.m',
     'inverse/private/ft_version.m',
     'plotting/private/ft_version.m',
-    'preproc/private/ft_version.m',
+    'preproc/matlab/private/ft_version.m',
     'specest/private/ft_version.m',
     'utilities/ft_version.m'
   ],
@@ -646,7 +646,7 @@ sync_lists = [
     'forward/private/ft_warning.m',
     'inverse/private/ft_warning.m',
     'plotting/private/ft_warning.m',
-    'preproc/private/ft_warning.m',
+    'preproc/matlab/private/ft_warning.m',
     'specest/private/ft_warning.m',
     'utilities/ft_warning.m'
   ],
@@ -805,13 +805,13 @@ sync_lists = [
     'src/inv3x3.mexw64'
   ],
   [
-    'preproc/private/invfirwsord.m',
+    'preproc/matlab/private/invfirwsord.m',
     'specest/private/invfirwsord.m'
   ],
   [
     'test/private/isalmostequal.m',
     'private/isalmostequal.m',
-    'preproc/private/isalmostequal.m',
+    'preproc/matlab/private/isalmostequal.m',
     'specest/private/isalmostequal.m'
   ],
   [
@@ -855,7 +855,7 @@ sync_lists = [
     'fileio/private/istrue.m',
     'forward/private/istrue.m',
     'plotting/private/istrue.m',
-    'preproc/private/istrue.m',
+    'preproc/matlab/private/istrue.m',
     'qsub/private/istrue.m',
     'specest/private/istrue.m',
     'statfun/private/istrue.m',
@@ -866,7 +866,7 @@ sync_lists = [
     'realtime/example/private/jaga16_packet.m'
   ],
   [
-    'preproc/private/kaiserbeta.m',
+    'preproc/matlab/private/kaiserbeta.m',
     'specest/private/kaiserbeta.m'
   ],
   [
@@ -875,7 +875,7 @@ sync_lists = [
     'forward/private/keyval.m',
     'inverse/private/keyval.m',
     'plotting/private/keyval.m',
-    'preproc/private/keyval.m',
+    'preproc/matlab/private/keyval.m',
     'specest/private/keyval.m',
     'utilities/keyval.m'
   ],
@@ -1283,7 +1283,7 @@ sync_lists = [
   ],
   [
     'utilities/nearest.m',
-    'preproc/private/nearest.m'
+    'preproc/matlab/private/nearest.m'
   ],
   [
     'contrib/spike/private/neuralynx_crc.m',
@@ -1919,7 +1919,7 @@ sync_lists = [
     'qsub/private/watchdog.mexmaci64'
   ],
   [
-    'preproc/private/windows.m',
+    'preproc/matlab/private/windows.m',
     'specest/private/windows.m'
   ],
   [

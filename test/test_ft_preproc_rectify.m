@@ -37,7 +37,27 @@ function testReference(testCase)
 if nargin<1
   testCase = [];
 end
-p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+p = fullfile(fileparts(which('ft_preproc_rectify')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 compare_with_reference(testCase, 'ft_preproc_rectify');
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testReferenceJulia(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% numerical comparison of the Julia backend with the reference output, this is
+% skipped if Mex.jl is not installed
+if nargin<1
+  testCase = [];
+end
+hasjulia = any(exist('jl') == [2 3 8]);
+if ~isempty(testCase)
+  assumeTrue(testCase, hasjulia, 'Mex.jl is not installed');
+elseif ~hasjulia
+  return
+end
+p = fullfile(fileparts(which('ft_preproc_rectify')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+compare_with_reference(testCase, 'ft_preproc_rectify', 'backend', 'julia');
