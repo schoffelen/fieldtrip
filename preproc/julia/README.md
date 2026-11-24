@@ -63,11 +63,19 @@ session alive. Julia errors are re-raised as MATLAB errors (identifier
 backend warns (same identifier) and falls back to the `'matlab'` backend.
 `ft_preproc_dispatch.m` lists the ported functions (`juliaported`); the others give a
 'not implemented yet' error for `'backend', 'julia'`. Ported so far: `rectify`
-(smoke test of the bridge).
+(smoke test of the bridge), `derivative`, `detrend`, `polyremoval`, `baselinecorrect`,
+`standardize`, `rereference`, `padding`, `medianfilter`, `slidingrange`, `smooth`
+(not its `'regsmooth'` option). The options (defaults,
+`[]`) are handled on the MATLAB side (`juliaargs` in the dispatch); a Julia function with
+several outputs returns a `Vector{Any}`.
 
 Compare the Julia backend with the reference data, e.g. from MATLAB in `preproc/julia`:
 
     compare_with_reference([], 'ft_preproc_rectify', 'backend', 'julia')
+    compare_with_reference([], 'ft_preproc_detrend', 'backend', 'julia', 'report', true)
+
+The `report` option prints the maximum difference with the reference for every case and
+output instead of checking, which is how the tolerances are chosen.
 
 Conventions for the Julia functions: channels by samples matrices as in MATLAB, same
 element type out as in, NaNs propagate, and plain `Array`s as output (see the notes
@@ -129,3 +137,14 @@ the gateways (default backend `'matlab'`).
 - `ft_preproc_polyremoval` with `flag=true` calls a function `standardise` that does
   not exist in FieldTrip, so this option errors. It is therefore not part of the test
   cases.
+
+## Polynomial removal: the default of the flag
+
+`ft_preproc_polyremoval` (and with it `ft_preproc_detrend`) standardises the time axis,
+from which the polynomial basis functions are made, by default (`flag` = true). Without
+it the estimate is so ill-conditioned for high orders and many samples that the polynomial
+is not removed properly, in the MATLAB original as well as in the Julia code. The data with
+the polynomial removed is the same for both settings (except for numerical precision), but
+the weights `beta` and the basis functions `x` differ. The default used to be false. Because
+`ft_preproc_detrend` calls `ft_preproc_polyremoval`, its reference data has to be regenerated
+after this change.

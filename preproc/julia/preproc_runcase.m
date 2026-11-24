@@ -21,6 +21,14 @@ if ~any(strcmp(backend, {'matlab', 'julia'}))
   error('the backend ''%s'' is not available', backend);
 end
 extra = {};
+if ~isempty(c.fname)
+  % the original in preproc/matlab must not shadow the gateway, otherwise the backend
+  % option would be ignored or rejected and the wrong code would be tested
+  [~, folder] = fileparts(fileparts(which(c.fname)));
+  if strcmp(folder, 'matlab')
+    error('%s resolves to the original in preproc/matlab, which shadows the gateway; is preproc/matlab on the path or the current folder?', c.fname);
+  end
+end
 if strcmp(backend, 'julia')
   extra = {'backend', 'julia'};
   % make a silent fallback to MATLAB impossible
@@ -41,7 +49,13 @@ end
 for n=c.nout:-1:1
   try
     tmp = cell(1, n);
-    [tmp{:}] = feval(c.fname, c.args{:}, extra{:});
+    args = c.args;
+    if ~isempty(extra)
+      % the key-value pair is only recognised after all positional arguments
+      npos = -nargin(c.fname) - 1;
+      args(end+1:npos) = {[]};
+    end
+    [tmp{:}] = feval(c.fname, args{:}, extra{:});
     out = tmp;
     err = '';
     return

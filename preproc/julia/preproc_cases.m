@@ -82,6 +82,7 @@ switch fname
   otherwise
     error('no test cases defined for %s', fname);
 end
+c = [c, shapecases(fname)];
 out = [c{:}];
 
 % the labels should be unique within a function
@@ -104,6 +105,32 @@ c = struct('label', label, 'fname', fname, 'args', {args}, 'nout', nout, 'seq', 
 
 function c = mkseq(label, seq)
 c = struct('label', label, 'fname', '', 'args', {{}}, 'nout', 0, 'seq', seq);
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function c = shapecases(fname)
+% edge cases in the shape of the data: a row vector, a column vector and a scalar. The
+% expected result is that of the MATLAB implementation, so that the Julia backend has to
+% treat a vector (which Mex.jl passes as a Vector) and a scalar (a number) like a matrix.
+c = {};
+shapes = {'shape_row', rnd(11, 1, 50, 0.5); 'shape_col', rnd(12, 4, 1, 0.5); 'shape_scalar', -0.75};
+for i=1:size(shapes,1)
+  l   = shapes{i,1};
+  dat = shapes{i,2};
+  n   = size(dat,2);
+  switch fname
+    case 'ft_preproc_rectify',         c{end+1} = mk(l, fname, {dat}, 1);
+    case 'ft_preproc_derivative',      c{end+1} = mk(l, fname, {dat, 1}, 1);
+    case 'ft_preproc_detrend',         c{end+1} = mk(l, fname, {dat, 1, n}, 3);
+    case 'ft_preproc_baselinecorrect', c{end+1} = mk(l, fname, {dat, 1, n}, 1);
+    case 'ft_preproc_polyremoval',     c{end+1} = mk([l '_flag'], fname, {dat, 1, 1, n, true}, 3);
+    case 'ft_preproc_standardize',     c{end+1} = mk(l, fname, {dat, 1, n, []}, 3);
+    case 'ft_preproc_rereference',     c{end+1} = mk(l, fname, {dat, 1:size(dat,1), 'avg', false}, 1);
+    case 'ft_preproc_medianfilter',    c{end+1} = mk(l, fname, {dat, 3}, 1);
+    case 'ft_preproc_slidingrange',    c{end+1} = mk(l, fname, {dat, 3, false}, 1);
+    case 'ft_preproc_smooth',          c{end+1} = mk(l, fname, {dat, 3}, 1);
+    case 'ft_preproc_padding',         c{end+1} = mk(l, fname, {dat, 'mean', 2}, 1);
+  end
+end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 function c = filtercases(fname, F)
@@ -170,18 +197,28 @@ for beg=[1 101]
 end
 
 function c = polyremovalcases(fname)
-% The optional flag (zscoring of the basis vectors) is not included here, because
-% ft_preproc_polyremoval calls a function 'standardise' that does not exist in
-% FieldTrip, so the original code errors for flag=true.
+% The optional flag (zscoring of the time axis before the basis functions are made) is
+% true by default. The cases with the flag set to true, or using its default, have the
+% suffix _flag; the cases with the flag set to false come first.
 dat = rnd(1, 4, 1000, 1);
 c = {};
-for fin=[1000 900]
-  for beg=[1 101]
-    for order=1:4
-      c{end+1} = mk(sprintf('order%d_beg%d_end%d', order, beg, fin), fname, {dat, order, beg, fin, false}, 3);
+for flag=[false true]
+  for fin=[1000 900]
+    for beg=[1 101]
+      for order=1:4
+        label = sprintf('order%d_beg%d_end%d', order, beg, fin);
+        if flag
+          label = [label '_flag'];
+        end
+        c{end+1} = mk(label, fname, {dat, order, beg, fin, flag}, 3);
+      end
     end
   end
 end
+% the default of the flag is true: omitted, or empty
+c{end+1} = mk('order2_default_flag',    fname, {dat, 2, 1, 1000}, 3);
+c{end+1} = mk('order3_emptyargs_flag',  fname, {dat, 3, [], [], []}, 3);
+c{end+1} = mk('order4_beg101_default_flag', fname, {dat, 4, 101, 900}, 3);
 
 function c = denoisecases(fname)
 dat    = rnd(1, 8, 1000, 1);

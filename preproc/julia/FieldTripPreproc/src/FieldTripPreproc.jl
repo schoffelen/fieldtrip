@@ -26,7 +26,8 @@ using LinearAlgebra
 using Statistics
 
 export rectify, derivative, polyremoval, detrend, baselinecorrect, standardize, rereference,
-       padding, medfilt1, medianfilter, slidingrange, smooth
+       padding, medfilt1, medianfilter, slidingrange, smooth,
+       hilbert, denoise, dftfilter, resample
 
 include("util.jl")
 include("rectify.jl")
@@ -38,5 +39,30 @@ include("padding.jl")
 include("medianfilter.jl")
 include("slidingrange.jl")
 include("smooth.jl")
+include("signal.jl")
+include("hilbert.jl")
+include("denoise.jl")
+include("dftfilter.jl")
+include("resample.jl")
+
+"""
+    mexcall(fname, args...)
+
+Calls `FieldTripPreproc.<fname>(args...)` on behalf of `ft_julia_call` in MATLAB, and
+returns `Any[true, result]`, or `Any[false, message]` if the function throws an error.
+
+Errors must not cross the Mex.jl boundary: Mex.jl converts a Julia exception into a
+MATLAB MException using temporary mxArrays that are wrapped as owned by Julia. MATLAB
+frees those at the end of the MEX call, and Julia frees them again when its garbage
+collector runs the finalizers, at a later and unrelated call, which crashes MATLAB.
+"""
+function mexcall(fname::AbstractString, args...)
+    try
+        f = getfield(FieldTripPreproc, Symbol(fname))
+        return Any[true, f(args...)]
+    catch err
+        return Any[false, sprint(showerror, err)]
+    end
+end
 
 end # module
