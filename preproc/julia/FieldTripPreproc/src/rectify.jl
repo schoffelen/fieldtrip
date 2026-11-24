@@ -7,3 +7,4 @@ value of the same magnitude. Port of `ft_preproc_rectify`. NaNs are retained.
 function rectify(dat::AbstractArray{<:Number})
     return Array(abs.(dat))
 end
+rectify(x::Number) = abs(x)
