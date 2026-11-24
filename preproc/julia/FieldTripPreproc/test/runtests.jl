@@ -257,3 +257,139 @@ end
     @test FieldTripPreproc.baselinecorrect(col)[1] == zeros(3, 1)
     @test FieldTripPreproc.rereference(col, 1:3, "avg", false)[1] ≈ reshape(col .- sum(col)/3, 3, 1) # col .- sum(col)/3
 end
+
+@testset "signal helpers" begin
+    @test FieldTripPreproc._round(2.5) == 3 && FieldTripPreproc._round(-2.5) == -3
+    @test FieldTripPreproc._rat(1000 / 300) == (10, 3)
+    @test FieldTripPreproc._rat(4.0) == (4, 1)
+    @test FieldTripPreproc._rat(0.75) == (3, 4)
+    @test FieldTripPreproc._nearest([1.0, 2.0, 3.0], 2.5) == 2       # a tie goes to the smaller
+    @test FieldTripPreproc._nearest([1.0, 2.0, 3.0], 10.0) == 3
+    @test FieldTripPreproc._nearest([1.0, 2.0, 3.0], -10.0) == 1
+    @test FieldTripPreproc._nearest([3.0, 1.0, 2.0], 2.9) == 1       # unsorted
+    @test FieldTripPreproc._nanmean_rows([1.0 NaN 3.0; NaN NaN NaN])[1] == 2.0
+    @test isnan(FieldTripPreproc._nanmean_rows([NaN NaN])[1])
+    # the two forms of the Kaiser window are the same
+    @test FieldTripPreproc._kaiser(21, 5.0, "matlab") ≈ FieldTripPreproc._kaiser(21, 5.0, "compat")
+    @test FieldTripPreproc._kaiser(20, 5.0, "matlab") ≈ FieldTripPreproc._kaiser(20, 5.0, "compat")
+    # firls without a transition band is the truncated ideal lowpass filter
+    h = FieldTripPreproc._firls(20, [0, 0.2, 0.2, 1], [1, 1, 0, 0])
+    @test h ≈ [0.2 * (k == 0 ? 1.0 : sin(0.2pi * k) / (0.2pi * k)) for k in -10:10] atol=1e-12
+    # filter with a FIR filter is a convolution
+    x = randn(50)
+    @test FieldTripPreproc._filter([0.5, 0.5], [1.0], x, [0.0]) ≈ 0.5 .* (x .+ [0; x[1:end-1]])
+    # filtfilt of a constant signal is the constant times the squared DC gain, which for
+    # an even-order Chebyshev filter is at the bottom of the passband ripple
+    b, a = FieldTripPreproc._cheby1(4, 0.05, 0.3)
+    g = sum(b) / sum(a)
+    @test g ≈ 10^(-0.05 / 20)
+    for v in ("matlab", "compat")
+        @test FieldTripPreproc._filtfilt(b, a, fill(2.0, 100), v) ≈ fill(2 * g^2, 100)
+    end
+    # the full spectrum of real data is exactly conjugate symmetric
+    for n in (8, 9)
+        x = randn(2, n)
+        X = FieldTripPreproc._fft_real(x, 2)
+        @test X ≈ FieldTripPreproc.FFTW.fft(x, 2)
+        @test FieldTripPreproc._fft_real(permutedims(x), 1) == permutedims(X)
+        @test all(X[:, k] == conj(X[:, mod(n - k + 1, n) + 1]) for k in 1:n)
+    end
+end
+
+@testset "hilbert" begin
+    t = (0:999) ./ 1000
+    x = reshape(cos.(2pi * 5 .* t), 1, :)                    # whole periods
+    @test FieldTripPreproc.hilbert(x) ≈ ones(1, 1000)
+    @test FieldTripPreproc.hilbert(x, "imag") ≈ reshape(sin.(2pi * 5 .* t), 1, :) atol=1e-12
+    @test FieldTripPreproc.hilbert(x, "complex") ≈ reshape(cis.(2pi * 5 .* t), 1, :)
+    @test FieldTripPreproc.hilbert(x, "complex") isa Matrix{ComplexF64}
+    @test FieldTripPreproc.hilbert(x, "unwrap_angle") ≈ reshape(2pi * 5 .* t, 1, :) atol=1e-10
+    @test FieldTripPreproc.hilbert(x, "yes") == FieldTripPreproc.hilbert(x, "abs")
+    @test FieldTripPreproc.hilbert(Float32.(x)) isa Matrix{Float32}
+    @test_throws ArgumentError FieldTripPreproc.hilbert(x, "foo")
+    # a channel with a NaN becomes all NaN, unless handlenan
+    y = [x; x]
+    y[2, 100] = NaN
+    @test all(isnan, FieldTripPreproc.hilbert(y)[2, :])
+    r = FieldTripPreproc.hilbert(y, "abs", true, 0)
+    @test isnan(r[2, 100]) && count(isnan, r) == 1
+    r = FieldTripPreproc.hilbert(y, "abs", true, 4)
+    @test findall(isnan, r[2, :]) == 98:101                  # convn(..., ones(1,4), 'same')
+end
+
+@testset "denoise" begin
+    ref = randn(2, 500)
+    dat = [2 .* ref[1:1, :] .- ref[2:2, :]; 0.5 .* ref[2:2, :]] .+ 3
+    r = FieldTripPreproc.denoise(dat, ref)
+    @test r isa Vector{Any} && length(r) == 2
+    @test r[2] ≈ [2 -1; 0 0.5] atol=1e-12
+    @test r[1] ≈ dat .- r[2] * (ref .- mean(ref, dims = 2))
+    @test std(r[1][1, :]) < 1e-10
+    rh = FieldTripPreproc.denoise(dat, ref, true)
+    @test size(rh[2]) == (2, 4)                              # real and imaginary parts
+    @test std(rh[1][1, :]) < 1e-8
+end
+
+@testset "dftfilter" begin
+    Fs = 1000.0
+    t  = (0:1999) ./ Fs
+    s  = randn(2, 2000)
+    line = reshape(sin.(2pi * 50 .* t), 1, :)
+    dat = s .+ line
+    for method in ("zero", "neighbour", "neighbour_fft")
+        r = FieldTripPreproc.dftfilter(dat, Fs, 50.0, method, 1.0, 2.0)
+        @test size(r) == size(dat)
+        @test maximum(abs, r .- s) < 0.5
+    end
+    # the zero method removes a pure sine on whole periods exactly, and keeps the mean
+    @test FieldTripPreproc.dftfilter(line .+ 3, Fs, 50.0) ≈ fill(3.0, 1, 2000)
+    # several frequencies at once
+    l3 = line .+ reshape(0.5 .* sin.(2pi * 100 .* t .+ 0.2), 1, :)
+    @test FieldTripPreproc.dftfilter(l3, Fs, [50.0, 100.0]) ≈ zeros(1, 2000) atol=1e-10
+    # the default bandwidths have three values, which are truncated
+    @test size(FieldTripPreproc.dftfilter(dat, Fs, 50.0, "neighbour_fft", [1.0, 2.0, 3.0], [2.0, 2.0, 2.0])) == size(dat)
+    @test_throws ArgumentError FieldTripPreproc.dftfilter(dat[:, 1:1999], Fs, 50.0, "neighbour_fft", 1.0, 2.0)
+    @test_throws ArgumentError FieldTripPreproc.dftfilter(dat, Fs, 50.0, "foo", 1.0, 2.0)
+    @test FieldTripPreproc.dftfilter(Float32.(dat), Fs, 50.0) isa Matrix{Float32}
+end
+
+@testset "resample" begin
+    dat = randn(3, 1000)
+    for v in ("matlab", "compat")
+        r = FieldTripPreproc.resample(dat, 1000, 250, "downsample", v)
+        @test r[1] == dat[:, 1:4:end] && r[2] == reshape(collect(1.0:4:1000), 1, :) && r[3] == 250
+        r = FieldTripPreproc.resample(dat, 1000, 300, "resample", v)
+        @test size(r[1]) == (3, 300) && size(r[2]) == (1, 300) && r[3] ≈ 300
+        @test size(FieldTripPreproc.resample(dat, 1000, 250, "decimate", v)[1]) == (3, 250)
+    end
+    # a slow signal is retained by all methods with an anti-aliasing filter
+    t = (0:999) ./ 1000
+    slow = reshape(sin.(2pi * 3 .* t), 1, :)
+    for m in ("resample", "decimate", "fft")
+        r = FieldTripPreproc.resample(slow, 1000, 250, m)
+        n = size(r[1], 2)
+        off = m == "decimate" ? 3 / 1000 : 0.0         # decimate keeps samples 4:4:1000
+        fs  = m == "fft" ? n : 250                     # fft: n samples span the same period
+        ref = reshape(sin.(2pi * 3 .* ((0:n-1) ./ fs .+ off)), 1, :)
+        @test maximum(abs, (r[1] .- ref)[:, 20:end-20]) < 0.02
+    end
+    # the fft method gives real output for real input
+    @test FieldTripPreproc.resample(dat, 1000, 250, "fft")[1] isa Matrix{Float64}
+    @test FieldTripPreproc.resample(dat, 1000, 1500, "fft")[1] isa Matrix{Float64}
+    # NaN channels
+    d = copy(dat); d[2, 10] = NaN
+    r = FieldTripPreproc.resample(d, 1000, 250, "resample")[1]
+    @test all(isnan, r[2, :]) && !any(isnan, r[[1, 3], :])
+    # the same sampling rate
+    @test FieldTripPreproc.resample(dat, 1000, 1000, "resample")[1] == dat
+    @test FieldTripPreproc.resample(Float32.(dat), 1000, 250, "resample")[1] isa Matrix{Float32}
+    @test_throws ArgumentError FieldTripPreproc.resample(dat, 1000, 250, "foo")
+    @test_throws ArgumentError FieldTripPreproc.resample(dat, 1000, 250, "resample", "foo")
+end
+
+@testset "mexcall" begin
+    @test FieldTripPreproc.mexcall("rectify", [-1.0 2.0]) == Any[true, [1.0 2.0]]
+    r = FieldTripPreproc.mexcall("hilbert", [1.0 2.0], "foo")
+    @test r[1] == false && occursin("incorrect specification", r[2])
+    @test FieldTripPreproc.mexcall("nonexistent", 1.0)[1] == false
+end
