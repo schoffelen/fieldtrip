@@ -13,6 +13,10 @@ function [dat, beta, x] = ft_preproc_detrend(dat, begsample, endsample, varargin
 % If no begin and end sample are specified for the trend estimate, it
 % will be estimated on the complete data.
 %
+% The optional output arguments beta (Nchans X 2) and x (2 X Ntime) are the weights
+% and the basis functions that were fitted. The second basis function is the
+% standardised time axis, see FT_PREPROC_POLYREMOVAL.
+%
 % The optional trailing key-value pair 'backend' selects the implementation, which
 % is either 'matlab' (default, the original implementation) or 'julia'. To specify
 % it, all preceding input arguments have to be given (use [] for the defaults), e.g.

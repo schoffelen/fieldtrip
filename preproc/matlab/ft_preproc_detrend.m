@@ -13,6 +13,10 @@ function [dat,beta,x] = ft_preproc_detrend(dat, begsample, endsample)
 % If no begin and end sample are specified for the trend estimate, it
 % will be estimated on the complete data.
 %
+% The optional output arguments beta (Nchans X 2) and x (2 X Ntime) are the weights
+% and the basis functions that were fitted. The second basis function is the
+% standardised time axis, see FT_PREPROC_POLYREMOVAL.
+%
 % See also FT_PREPROC_BASELINECORRECT, FT_PREPROC_POLYREMOVAL
 
 % Copyright (C) 2008-2014, Robert Oostenveld

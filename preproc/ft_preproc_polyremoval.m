@@ -1,23 +1,33 @@
 function [dat, beta, x] = ft_preproc_polyremoval(dat, order, begsample, endsample, flag, varargin)
 
-% FT_PREPROC_POLYREMOVAL removed an Nth order polynomal from the data
+% FT_PREPROC_POLYREMOVAL removes an Nth order polynomial from the data
 %
 % Use as
-%   dat = ft_preproc_polyremoval(dat, order, begsample, endsample, flag)
+%   [dat, beta, x] = ft_preproc_polyremoval(dat, order, begsample, endsample, flag)
 % where
 %   dat        data matrix (Nchans X Ntime)
 %   order      the order of the polynomial
 %   begsample  index of the begin sample for the estimate of the polynomial
 %   endsample  index of the end sample for the estimate of the polynomial
-%   flag       optional boolean to specify whether the first order basis
-%              vector will zscored prior to computing higher order basis
-%              vectors from the first-order basis vector (and the beta
-%              weights). This is to avoid numerical problems with the
-%              inversion of the covariance when the polynomial is of high
-%              order/number of samples is large.
+%   flag       optional boolean (default = true), see below
+% and the output arguments are the data with the polynomial removed, the weights of
+% the basis functions beta (Nchans X order+1) and the basis functions x (order+1 X
+% Ntime).
 %
-% If begsample and endsample are not specified, it will use the whole
-% window to estimate the polynomial.
+% The basis functions are the powers 0 to order of a time axis. If the flag is true
+% (the default), that time axis is standardised first, i.e. the mean is subtracted and
+% it is divided by its standard deviation, which are computed over all samples of the
+% data, not only the samples from begsample to endsample. This avoids numerical
+% problems with the inversion of the covariance when the order of the polynomial or
+% the number of samples is large; without it, a polynomial of a high order may not
+% be removed properly. If the flag is false, the time axis is the sample index,
+% starting at 0.
+%
+% The data with the polynomial removed is the same for both settings of the flag,
+% except for numerical precision, but beta and x are not: with the flag the first
+% basis function is a constant, and the weight for that is the fitted value in the
+% center of the time axis, and the second basis function is the standardised time
+% axis. Note that the default used to be false, and that it is now true.
 %
 % For example
 %   ft_preproc_polyremoval(dat, 0)
