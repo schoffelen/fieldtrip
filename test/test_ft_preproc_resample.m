@@ -57,3 +57,24 @@ p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 compare_with_reference(testCase, 'ft_preproc_resample');
+
+function testReferenceJulia(testCase)
+
+if nargin<1
+  testCase = [];
+end
+hasjulia = any(exist('jl') == [2 3 8]);
+if ~isempty(testCase)
+  assumeTrue(testCase, hasjulia, 'Mex.jl is not installed');
+elseif ~hasjulia
+  return
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+% the Julia implementation reproduces the Signal Processing Toolbox or the replacements
+% in fieldtrip/external/signal, whichever is on the path. The Chebyshev filter of
+% decimate is ill-conditioned for large factors.
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^(?!decimate)', 'abstol', 1e-13, 'reltol', 1e-13);
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^decimate_(?!100)', 'abstol', 1e-10, 'reltol', 1e-10);
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^decimate_100', 'abstol', 1e-6, 'reltol', 1e-6);
