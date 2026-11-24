@@ -38,6 +38,23 @@ for i=1:numel(result)
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testOutputs(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% the optional outputs are the weights and the basis functions, where the second basis
+% function is the standardised time axis (see FT_PREPROC_POLYREMOVAL)
+nchan   = 4;
+nsample = 300;
+s       = RandStream('mt19937ar', 'Seed', 1);
+dat     = randn(s, nchan, nsample) + 1;
+
+[d, beta, x] = ft_preproc_detrend(dat);
+assert(isequal(size(beta), [nchan 2]) && isequal(size(x), [2 nsample]));
+assert(all(x(1,:)==1));
+assert(abs(mean(x(2,:)))<1e-10 && abs(std(x(2,:))-1)<1e-10);
+assert(max(abs(dat(:)-d(:)-reshape(beta*x, [], 1)))<1e-10);
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 function testReference(testCase)
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 
@@ -49,3 +66,26 @@ p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 compare_with_reference(testCase, 'ft_preproc_detrend');
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testReferenceJulia(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% numerical comparison of the Julia backend with the reference output, this is
+% skipped if Mex.jl is not installed
+if nargin<1
+  testCase = [];
+end
+hasjulia = any(exist('jl') == [2 3 8]);
+if ~isempty(testCase)
+  assumeTrue(testCase, hasjulia, 'Mex.jl is not installed');
+elseif ~hasjulia
+  return
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+% double precision: the difference is up to 2e-13, single precision up to 2e-6
+% (MATLAB computes in single precision, Julia in double precision)
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'abstol', 1e-12, 'labels', '^(?!single)');
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'abstol', 1e-5, 'labels', '^single');

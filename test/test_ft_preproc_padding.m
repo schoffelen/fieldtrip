@@ -71,3 +71,27 @@ p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 compare_with_reference(testCase, 'ft_preproc_padding');
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function testReferenceJulia(testCase)
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+
+% numerical comparison of the Julia backend with the reference output, this is
+% skipped if Mex.jl is not installed
+if nargin<1
+  testCase = [];
+end
+hasjulia = any(exist('jl') == [2 3 8]);
+if ~isempty(testCase)
+  assumeTrue(testCase, hasjulia, 'Mex.jl is not installed');
+elseif ~hasjulia
+  return
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+% zero, edge, mirror, nan and remove only move or fill samples, so they are identical; the
+% mean and localmean pads were identical on the system where this was measured, a small
+% tolerance allows for a different order of summation on other processors
+compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'abstol', 0, 'labels', '^(zero|edge|mirror|nan|remove)');
+compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'abstol', 1e-14, 'labels', '^(mean|localmean)');
