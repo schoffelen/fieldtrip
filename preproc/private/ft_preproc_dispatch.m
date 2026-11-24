@@ -81,6 +81,10 @@ ported = {
   'ft_preproc_medianfilter'
   'ft_preproc_slidingrange'
   'ft_preproc_smooth'
+  'ft_preproc_hilbert'
+  'ft_preproc_denoise'
+  'ft_preproc_dftfilter'
+  'ft_preproc_resample'
   };
 tf = any(strcmp(fname, ported));
 
@@ -176,6 +180,57 @@ switch fname
     end
     args = {dat, args{2}};
     nanwarning(dat);
+  case 'ft_preproc_hilbert'
+    maxargs = 4;
+    nanwarning(dat);
+    args = {dat, opt(args, 2, 'abs'), logical(opt(args, 3, false)), opt(args, 4, 0)};
+  case 'ft_preproc_denoise'
+    maxargs = 3;
+    if nin<2
+      error('FieldTrip:preproc:args', 'not enough input arguments');
+    end
+    refdat = args{2};
+    if any(isnan(dat(:))) || any(isnan(refdat(:)))
+      ft_warning('FieldTrip:dataContainsNaN', 'data contains NaN values');
+    end
+    args = {dat, refdat, double(opt(args, 3, 0))};
+  case 'ft_preproc_dftfilter'
+    % ft_preproc_dftfilter(dat, Fs, Fl, varargin), the options are key-value pairs
+    maxargs = inf;
+    if nin<2
+      error('FieldTrip:preproc:args', 'not enough input arguments');
+    end
+    Fs = args{2};
+    Fl = opt(args, 3, 50);
+    keyval = args(4:end);
+    dftreplace        = ft_getopt(keyval, 'dftreplace',        'zero');
+    dftbandwidth      = ft_getopt(keyval, 'dftbandwidth',      [1 2 3]);
+    dftneighbourwidth = ft_getopt(keyval, 'dftneighbourwidth', [2 2 2]);
+    if isequal(dftreplace, 'zero')
+      dftbandwidth      = nan(size(Fl));
+      dftneighbourwidth = nan(size(Fl));
+    end
+    nanwarning(dat);
+    args = {dat, double(Fs), double(Fl(:)), char(dftreplace), double(dftbandwidth(:)), double(dftneighbourwidth(:))};
+  case 'ft_preproc_resample'
+    maxargs = 4;
+    if nin<4
+      error('FieldTrip:preproc:args', 'not enough input arguments');
+    end
+    [Fold, Fnew, method] = args{2:4};
+    if Fold==Fnew
+      ft_warning('requested sampling rate after resampling is the same as the sampling rate of the data, no resampling is performed');
+    end
+    nanwarning(dat);
+    % the Julia function reproduces either the Signal Processing Toolbox or the
+    % replacements in fieldtrip/external/signal, whichever is used by the original
+    switch method
+      case 'decimate'
+        variant = signalvariant('filtfilt');
+      otherwise
+        variant = signalvariant('resample');
+    end
+    args = {dat, double(Fold), double(Fnew), char(method), variant};
   otherwise
     error('FieldTrip:preproc:backend', 'no Julia arguments defined for %s', fname);
 end
@@ -209,6 +264,16 @@ if numel(args)>=i && ~isempty(args{i})
   val = args{i};
 else
   val = default;
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function variant = signalvariant(fun)
+% 'compat' if the signal processing function is the replacement in
+% fieldtrip/external/signal, 'matlab' if it is that of the Signal Processing Toolbox
+if contains(which(fun), fullfile('external', 'signal'))
+  variant = 'compat';
+else
+  variant = 'matlab';
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

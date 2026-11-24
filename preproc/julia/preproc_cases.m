@@ -129,6 +129,15 @@ for i=1:size(shapes,1)
     case 'ft_preproc_slidingrange',    c{end+1} = mk(l, fname, {dat, 3, false}, 1);
     case 'ft_preproc_smooth',          c{end+1} = mk(l, fname, {dat, 3}, 1);
     case 'ft_preproc_padding',         c{end+1} = mk(l, fname, {dat, 'mean', 2}, 1);
+    case 'ft_preproc_hilbert',         c{end+1} = mk(l, fname, {dat, 'abs', [], []}, 1);
+  end
+  % for these functions a single sample makes no sense, only the row vector is tested
+  if strcmp(l, 'shape_row')
+    switch fname
+      case 'ft_preproc_denoise',   c{end+1} = mk(l, fname, {dat, rnd(13, 1, 50, 0), false}, 2);
+      case 'ft_preproc_dftfilter', c{end+1} = mk(l, fname, {dat, 1000, 50}, 1);
+      case 'ft_preproc_resample',  c{end+1} = mk(l, fname, {dat, 1000, 250, 'resample'}, 3);
+    end
   end
 end
 
@@ -228,7 +237,9 @@ for hilbertflag=[false true]
   for k=1:4
     c{end+1} = mk(sprintf('ref%d_hilbert%d', k, hilbertflag), fname, {dat, refdat(k,:), hilbertflag}, 2);
   end
+  c{end+1} = mk(sprintf('ref1to4_hilbert%d', hilbertflag), fname, {dat, refdat, hilbertflag}, 2);
 end
+c{end+1} = mk('ref1to4_default', fname, {dat, refdat}, 2);
 
 function c = derivativecases(fname)
 dat = rnd(1, 4, 1000, 1);
@@ -276,7 +287,7 @@ dat = rnd(1, 4, 1000, 1);
 datnan = dat;
 datnan(2, 300:320) = nan;
 c = {};
-opts = {'abs' 'complex' 'real' 'imag' 'absreal' 'absimag' 'angle'};
+opts = {'abs' 'complex' 'real' 'imag' 'absreal' 'absimag' 'angle' 'unwrap_angle' 'yes' 'no'};
 for i=1:numel(opts)
   c{end+1} = mk(opts{i}, fname, {dat, opts{i}, [], []}, 1);
 end
@@ -284,6 +295,10 @@ end
 c{end+1} = mk('abs_nan',                fname, {datnan, 'abs',     [],   []}, 1);
 c{end+1} = mk('abs_nan_handlenan',      fname, {datnan, 'abs',     true, []}, 1);
 c{end+1} = mk('complex_nan_handlenan',  fname, {datnan, 'complex', true, 5},  1);
+c{end+1} = mk('abs_nan_handlenan_pad4', fname, {datnan, 'abs',     true, 4},  1);
+c{end+1} = mk('default',                fname, {dat}, 1);
+c{end+1} = mk('abs_single',             fname, {single(dat), 'abs', [], []}, 1);
+c{end+1} = mk('abs_oddlength',          fname, {dat(:,1:999), 'abs', [], []}, 1);
 
 function c = paddingcases(fname)
 dat = rnd(1, 4, 1000, 1);
@@ -324,11 +339,21 @@ function c = resamplecases(fname)
 dat = rnd(1, 4, 1000, 1);
 methods = {'resample' 'decimate' 'downsample' 'fft'};
 c = {};
+datnan = dat;
+datnan(2, 100:110) = nan;
 for i=1:numel(methods)
-  for Fnew=[100 250 500]
+  for Fnew=[100 250 300 500]
     c{end+1} = mk(sprintf('%s_%d', methods{i}, Fnew), fname, {dat, 1000, Fnew, methods{i}}, 3);
   end
+  c{end+1} = mk(sprintf('%s_250_nan', methods{i}),    fname, {datnan, 1000, 250, methods{i}}, 3);
+  c{end+1} = mk(sprintf('%s_250_single', methods{i}), fname, {single(dat), 1000, 250, methods{i}}, 3);
+  c{end+1} = mk(sprintf('%s_999_oddlength', methods{i}), fname, {dat(:,1:999), 1000, 500, methods{i}}, 3);
 end
+% upsampling, and no resampling at all
+c{end+1} = mk('resample_up1500', fname, {dat, 1000, 1500, 'resample'}, 3);
+c{end+1} = mk('fft_up1500',      fname, {dat, 1000, 1500, 'fft'},      3);
+c{end+1} = mk('fft_up2000_odd',  fname, {dat(:,1:999), 1000, 2000, 'fft'}, 3);
+c{end+1} = mk('resample_same',   fname, {dat, 1000, 1000, 'resample'}, 3);
 
 function c = dftfiltercases(fname)
 % data with line noise in a (slowly) varying amplitude, as in the tests
@@ -353,6 +378,15 @@ c{end+1} = mk('zero_leakage',             fname, {d2, 1000, 50, 'dftreplace', 'z
 c{end+1} = mk('neighbour_leakage',        fname, {d2, 1000, 50, 'dftreplace', 'neighbour'},               1);
 c{end+1} = mk('neighbour_3freq',          fname, {d3, 1000, [53 79 127], 'dftreplace', 'neighbour', 'dftneighbourwidth', [1 1 1]}, 1);
 c{end+1} = mk('neighbour_odd_fsample',    fname, {d4, Fs4, 50, 'dftreplace', 'neighbour', 'dftneighbourwidth', 2, 'dftbandwidth', 2}, 1);
+% several frequencies: simultaneously (zero, same number of samples) or one by one
+d5 = d1 + 0.5*sin(2*pi*t1*100+0.3) + 0.25*sin(2*pi*t1*150+0.7);
+c{end+1} = mk('zero_3freq',               fname, {d5, 1000, [50 100 150]},                               1);
+c{end+1} = mk('zero_2freq_sequential',    fname, {d2, 1000, [50 60]},                                    1);
+c{end+1} = mk('neighbour_3freq_default',  fname, {d5, 1000, [50 100 150], 'dftreplace', 'neighbour'},    1);
+c{end+1} = mk('neighbour_fft_3freq',      fname, {d5, 1000, [50 100 150], 'dftreplace', 'neighbour_fft'}, 1);
+c{end+1} = mk('neighbour_fft_leakage',    fname, {d2, 1000, 50, 'dftreplace', 'neighbour_fft'},           1);
+c{end+1} = mk('default_emptyfreq',        fname, {d1, 1000, []},                                          1);
+c{end+1} = mk('zero_single',              fname, {single(d1), 1000, 50},                                  1);
 
 function c = onlinefiltercases
 X = cat(3, rnd(1, 2, 100, 10), rnd(2, 2, 100, 10), rnd(3, 2, 100, 10), rnd(4, 2, 100, 10), rnd(5, 2, 100, 10));

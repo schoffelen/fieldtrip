@@ -58,14 +58,23 @@ which is ignored by git):
 
 `preproc/private/ft_julia_call.m` starts the Julia that is embedded in MATLAB (Mex.jl)
 at the first call, activates the package environment, loads the package, and keeps the
-session alive. Julia errors are re-raised as MATLAB errors (identifier
-`FieldTrip:preproc:julia`). If Julia or the package is not available, the `'julia'`
+session alive. The functions are called through `FieldTripPreproc.mexcall`, which catches
+Julia errors and returns them as a message; `ft_julia_call` re-raises them as MATLAB errors
+(identifier `FieldTrip:preproc:julia`). A Julia exception must never reach Mex.jl itself:
+its conversion into a MATLAB MException leaves Julia-owned wrappers around mxArrays that
+MATLAB frees at the end of the MEX call, and Julia's garbage collector frees them again at
+a later, unrelated call, which crashes MATLAB (bus error in `mxDestroyArray` from
+`run_finalizer`). Any new Julia code that is called from MATLAB should go through
+`mexcall`, or catch its own errors (as the start-up code does). If Julia or the package is not available, the `'julia'`
 backend warns (same identifier) and falls back to the `'matlab'` backend.
 `ft_preproc_dispatch.m` lists the ported functions (`juliaported`); the others give a
 'not implemented yet' error for `'backend', 'julia'`. Ported so far: `rectify`
 (smoke test of the bridge), `derivative`, `detrend`, `polyremoval`, `baselinecorrect`,
 `standardize`, `rereference`, `padding`, `medianfilter`, `slidingrange`, `smooth`
-(not its `'regsmooth'` option). The options (defaults,
+(not its `'regsmooth'` option), `hilbert`, `denoise`, `dftfilter` and `resample`. For
+`resample` the Julia code reproduces either the Signal Processing Toolbox or the
+replacements in `external/signal`, whichever the original would use (the dispatch passes
+`'matlab'` or `'compat'`); these differ in the normalisation of the anti-aliasing filter. The options (defaults,
 `[]`) are handled on the MATLAB side (`juliaargs` in the dispatch); a Julia function with
 several outputs returns a `Vector{Any}`.
 
