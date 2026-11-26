@@ -1,14 +1,20 @@
-function [dat, ref] = ft_preproc_rereference(dat, refchan, method, handlenan, leadfield)
+function [dat, ref] = ft_preproc_rereference(dat, varargin)
 
 % FT_PREPROC_REREFERENCE computes the average reference over all EEG channels
 % or rereferences the data to the selected channels
 %
 % Use as
-%   [dat] = ft_preproc_rereference(dat, refchan, method, handlenan, leadfield)
+%   [dat, ref] = ft_preproc_rereference(dat, ...)
 % where
-%   dat        data matrix (Nchans X Ntime)
-%   refchan    vector with indices of the new reference channels, or 'all'
-%   method     string, can be 'avg', 'median', or 'rest'
+%   dat        data matrix (nchans X Ntime)
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   refchan, method, handlenan, leadfield
+% when using positional arguments, use [] to skip an optional argument 
+%
+%   refchan    vector with indices of the new reference channels, or 'all' (default = 'all')
+%   method     string, can be 'avg' (default), 'median', or 'rest'
 %   handlenan  boolean, can be false (default) or true
 %   leadfield  leadfield matrix (required for REST, otherwise empty)
 %
@@ -46,27 +52,21 @@ function [dat, ref] = ft_preproc_rereference(dat, refchan, method, handlenan, le
 %
 % $Id$
 
+refchan   = ft_getopt(varargin, 'refchan',   'all');
+method    = ft_getopt(varargin, 'method',    'avg');
+handlenan = ft_getopt(varargin, 'handlenan', false); % default is not to ignore nans
+leadfield = ft_getopt(varargin, 'leadfield', []);
+
 % determine the size of the data
-[Nchans, Nsamples] = size(dat);
+nchans = size(dat, 1);
 
 % determine the new reference channels
-if nargin<2 || isempty(refchan) || (ischar(refchan) && strcmp(refchan, 'all'))
-  refchan = 1:Nchans;
+if isempty(refchan) || (ischar(refchan) && strcmp(refchan, 'all'))
+  refchan = 1:nchans;
 end
 
-if nargin<3 || isempty(method)
-  method = 'avg';
-end
-
-if nargin<4 || isempty(handlenan)
-  % default is not to ignore nans
-  handlenan = false;
-end
-
-if nargin < 5 && isequal(method,'rest')
+if isequal(method, 'rest') && isempty(leadfield)
   ft_error('Leadfield is required to re-refer to REST');
-elseif nargin == 5 && isempty(leadfield)
-  ft_error('Leadfield is empty');
 end
 
 hasnan = any(any(isnan(dat(refchan,:))));
@@ -103,7 +103,7 @@ end
 
 if ~isequal(method,'rest')
   % subtract the new reference from the data
-  for chan=1:Nchans
+  for chan=1:nchans
     dat(chan,:) = dat(chan,:) - ref;
   end
 end
@@ -133,8 +133,8 @@ if nargin < 2
   error('Please input the Lead Field matrix!');
 end
 
-Nchans = size(data,1);
-data = data - repmat(mean(data),Nchans,1); % average
+nchans = size(data,1);
+data = data - repmat(mean(data),nchans,1); % average
 
 if size(data,1)~=size(G,1)
   error('No. of channels of leadfield matrix and data are NOT equal!');

@@ -1,4 +1,4 @@
-function [dat] = ft_preproc_padding(dat, padtype, prepadlength, postpadlength)
+function [dat] = ft_preproc_padding(dat, padtype, prepadlength, varargin)
 
 % FT_PREPROC_PADDING performs padding on the data, i.e. adds or removes samples
 % to or from the data matrix.
@@ -6,13 +6,19 @@ function [dat] = ft_preproc_padding(dat, padtype, prepadlength, postpadlength)
 % Use as
 %   [dat] = ft_preproc_padding(dat, padtype, padlength)
 % or as
-%   [dat] = ft_preproc_padding(dat, padtype, prepadlength, postpadlength)
+%   [dat] = ft_preproc_padding(dat, padtype, prepadlength, 'postpadlength', postpadlength)
 % where
 %   dat           data matrix (Nchan x Ntime)
 %   padtype       'zero', 'mean', 'localmean', 'edge', 'mirror', 'nan' or 'remove'
 %   padlength     scalar, number of samples that will be padded
 %   prepadlength  scalar, number of samples that will be padded before the data
-%   postpadlength scalar, number of samples that will be padded after the data
+%   postpadlength scalar, number of samples that will be padded after the data (default = prepadlength)
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   postpadlength
+% when using positional arguments, use [] to skip an optional argument 
+%
 %
 % If padlength is used instead of prepadlength and postpadlength, padding
 % will be symmetrical (i.e. padlength = prepadlength = postpadlength)
@@ -43,9 +49,7 @@ function [dat] = ft_preproc_padding(dat, padtype, prepadlength, postpadlength)
 %
 % $Id$
 
-if nargin < 4
-  postpadlength = prepadlength;
-end
+postpadlength = ft_getopt(varargin, 'postpadlength', prepadlength);
 
 if prepadlength == 0 && postpadlength == 0
   return;

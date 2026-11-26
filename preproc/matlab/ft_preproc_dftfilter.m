@@ -70,8 +70,8 @@ function [filt] = ft_preproc_dftfilter(dat, Fs, Fl, varargin)
 %
 % When using spectral interpolation, additional arguments are:
 %
-%   dftbandwidth      half bandwidth of line noise frequency bands, applies to spectrum interpolation, in Hz
-%   dftneighbourwidth width of frequencies neighbouring line noise frequencies, applies to spectrum interpolation (dftreplace = 'neighbour'), in Hz
+%   dftbandwidth      half bandwidth of line noise frequency bands, applies to spectrum interpolation, in Hz (default = [1 2 3])
+%   dftneighbourwidth width of frequencies neighbouring line noise frequencies, applies to spectrum interpolation (dftreplace = 'neighbour'), in Hz (default = [2 2 2])
 % 
 % If the data contains NaNs, the output of the affected channel(s) will be
 % all(NaN).

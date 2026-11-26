@@ -1,12 +1,18 @@
-function [dat] = ft_preproc_derivative(dat, order, deltat)
+function [dat] = ft_preproc_derivative(dat, varargin)
 
 % FT_PREPROC_DERIVATIVE computes the temporal Nth order derivative of the
 % data
 %
 % Use as
-%   [dat] = ft_preproc_derivative(dat, order, deltat)
+%   [dat] = ft_preproc_derivative(dat, ...)
 % where
 %   dat        data matrix (Nchans X Ntime)
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   order, deltat
+% when using positional arguments, use [] to skip an optional argument 
+%
 %   order      number representing the Nth derivative (default = 1)
 %   deltat     number representing the duration of 1 time step in the data
 %              (default = 1)
@@ -37,14 +43,8 @@ function [dat] = ft_preproc_derivative(dat, order, deltat)
 %
 % $Id$
 
-% set the defaults if options are not specified
-if nargin<2 || isempty(order)
-  order = 1;
-end
-
-if nargin<3 || isempty(deltat)
-  deltat = 1;
-end
+order  = ft_getopt(varargin, 'order',  1);
+deltat = ft_getopt(varargin, 'deltat', 1);
 
 % preprocessing fails on channels that contain NaN
 if any(isnan(dat(:)))

@@ -1,14 +1,20 @@
-function [filt, B, A] = ft_preproc_lowpassfilter(dat, Fs, Flp, N, type, dir, instabilityfix, df, wintype, dev, plotfiltresp, usefftfilt)
+function [filt, B, A] = ft_preproc_lowpassfilter(dat, Fs, Flp, varargin)
 
 % FT_PREPROC_LOWPASSFILTER applies a low-pass filter to the data and thereby removes
 % all high frequency components in the data
 %
 % Use as
-%   [filt] = ft_preproc_lowpassfilter(dat, Fs, Flp, N, type, dir, instabilityfix, df, wintype, dev, plotfiltresp, usefftfilt)
+%   [filt] = ft_preproc_lowpassfilter(dat, Fs, Flp, ...)
 % where
 %   dat             data matrix (Nchans X Ntime)
 %   Fs              sampling frequency in Hz
 %   Flp             filter frequency in Hz
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   order, type, dir, instabilityfix, df, wintype, dev, plotfiltresp, usefftfilt
+% when using positional arguments, use [] to skip an optional argument 
+%
 %   order           optional filter order, default is 6 (but) or dependent on frequency band and data length (fir/firls)
 %   type            optional filter type, can be
 %                     'but'       Butterworth IIR filter (default)
@@ -85,61 +91,35 @@ function [filt, B, A] = ft_preproc_lowpassfilter(dat, Fs, Flp, N, type, dir, ins
 % determine the size of the data
 [nchans, nsamples] = size(dat);
 
-% set the default filter order later
-if nargin<4 || isempty(N)
-  N = [];
-end
+N              = ft_getopt(varargin, 'order', []);
+type           = ft_getopt(varargin, 'type',  'but');
+dir            = ft_getopt(varargin, 'dir',   []);
+instabilityfix = ft_getopt(varargin, 'instabilityfix', 'no');
+df             = ft_getopt(varargin, 'df', []);
+wintype        = ft_getopt(varargin, 'wintype', 'hamming');
+dev            = ft_getopt(varargin, 'dev', []);
+plotfiltresp   = ft_getopt(varargin, 'plotfiltresp', 'no');
+usefftfilt     = ft_getopt(varargin, 'usefftfilt', 'no');
 
-% set the default filter type
-if nargin<5 || isempty(type)
-  type = 'but';
-end
+if isempty(dir)
+  switch(type)
+    case 'firws'
+      dir = 'onepass-zerophase';
+    otherwise
+      dir = 'twopass';
+  end
+end   
 
-% set the default filter direction
-if nargin<6 || isempty(dir)
-  if strcmp(type, 'firws')
-    dir = 'onepass-zerophase';
-  else
-    dir = 'twopass';
+if isempty(dev)
+  switch(wintype)
+    case 'kaiser'
+      dev = 0.001;
+    otherwise
+      dev = [];
   end
 end
 
-% set the default method to deal with filter instabilities
-if nargin<7|| isempty(instabilityfix)
-  instabilityfix = 'no';
-end
-
-% Set default transition width later
-if nargin < 8 || isempty(df)
-  df = [];
-end
-
-% Set default window type
-if nargin < 9 || isempty(wintype)
-  wintype = 'hamming';
-end
-
-% Set default passband deviation/stopband attenuation for Kaiser window
-if nargin < 10 || isempty(dev)
-  if strcmp(wintype, 'kaiser')
-    dev = 0.001;
-  else
-    dev = [];
-  end
-end
-
-% Set default passband deviation/stopband attenuation for Kaiser window
-if nargin < 11 || isempty(plotfiltresp)
-  plotfiltresp = 'no';
-end
-
-% Set default filter function
-if nargin < 12 || isempty(usefftfilt)
-  usefftfilt = false;
-else
-  % convert to boolean value
-  usefftfilt = istrue(usefftfilt);
-end
+usefftfilt = istrue(usefftfilt);
 
 % Filtering does not work on integer data
 if ~isa(dat, 'double') && ~isa(dat, 'single')

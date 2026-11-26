@@ -1,14 +1,20 @@
-function [dat, w] = ft_preproc_denoise(dat, refdat, hilbertflag)
+function [dat, w] = ft_preproc_denoise(dat, refdat, varargin)
 
 % FT_PREPROC_DENOISE performs a regression of the matrix dat onto refdat, and
 % subtracts the projected data. This is for the purpose of removing signals generated
 % by coils during continuous head motion tracking, for example.
 %
 % Use as
-%   [dat] = ft_preproc_denoise(dat, refdat, hilbertflag)
+%   [dat, w] = ft_preproc_denoise(dat, refdat, ...)
 % where
 %   dat         data matrix (Nchan1 X Ntime)
 %   refdat      data matrix (Nchan2 X Ntime)
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   hilbertflag
+% when using positional arguments, use [] to skip an optional argument 
+%
 %   hilbertflag boolean, regress out the real and imaginary parts of the Hilbert 
 %                 transformed signal, this is only meaningful for narrow band 
 %                 reference data (default = false)
@@ -39,9 +45,7 @@ function [dat, w] = ft_preproc_denoise(dat, refdat, hilbertflag)
 %
 % $Id$
 
-if nargin<3
-  hilbertflag = 0;
-end
+hilbertflag = ft_getopt(varargin, 'hilbertflag', 0);
 
 % preprocessing fails on channels that contain NaN
 if any(isnan(dat(:))) || any(isnan(refdat(:)))

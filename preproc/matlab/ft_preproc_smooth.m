@@ -1,14 +1,21 @@
-function [datsmooth] = ft_preproc_smooth(dat, n, tol)
+function [datsmooth] = ft_preproc_smooth(dat, n, varargin)
 
 % FT_PREPROC_SMOOTH performs boxcar smoothing with specified length.
 % Edge behavior is improved by implicit padding with the mean over
 % half the boxcar length at the edges of the data segment.
 %
 % Use as
-%   [dat] = ft_preproc_smooth(dat, n)
+%   [dat] = ft_preproc_smooth(dat, n, ...)
 %
 % Where dat is an Nchan x Ntime data matrix, and n is the length
-% of the boxcar smoothing kernel
+% of the boxcar smoothing kernel, or 'regsmooth' for regularised smoothing.
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   tol
+% when using positional arguments, use [] to skip an optional argument 
+%
+%   tol        tolerance for the regularised smoothing (default = 1e-9)
 %
 % If the data contains NaNs, these are ignored for the computation, but
 % retained in the output.
@@ -39,6 +46,8 @@ function [datsmooth] = ft_preproc_smooth(dat, n, tol)
 %
 % $Id$
 
+tol = ft_getopt(varargin, 'tol', 1e-9);
+
 % preprocessing fails on channels that contain NaN
 if any(isnan(dat(:)))
   ft_warning('FieldTrip:dataContainsNaN', 'data contains NaN values');
@@ -61,9 +70,6 @@ dat = ft_preproc_padding(dat, 'localmean', ceil(n/2));
 
 % do the smoothing
 if regflag
-  if nargin<3
-    tol = 1e-9;
-  end
   datsmooth = smooth_regularised(dat, tol);
 elseif n<100
   % heuristic: for large kernel the convolution is faster when done along

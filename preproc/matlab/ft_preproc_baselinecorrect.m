@@ -1,14 +1,20 @@
-function [dat,baseline] = ft_preproc_baselinecorrect(dat, begsample, endsample)
+function [dat,baseline] = ft_preproc_baselinecorrect(dat, varargin)
 
 % FT_PREPROC_BASELINECORRECT performs a baseline correction, e.g. using the
 % prestimulus interval of the data or using the complete data
 %
 % Use as
-%   [dat] = ft_preproc_baselinecorrect(dat, begin, end)
+%   [dat] = ft_preproc_baselinecorrect(dat, ...)
 % where
 %   dat        data matrix (Nchans X Ntime)
-%   begsample  index of the begin sample for the baseline estimate
-%   endsample  index of the end sample for the baseline estimate
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   begsample, endsample
+% when using positional arguments, use [] to skip an optional argument 
+%
+%   begsample  index of the begin sample for the baseline estimate (default = 1)
+%   endsample  index of the end sample for the baseline estimate (default = the last sample)
 %
 % If no begin and end sample are specified for the baseline estimate, it
 % will be estimated on the complete data.
@@ -42,12 +48,8 @@ function [dat,baseline] = ft_preproc_baselinecorrect(dat, begsample, endsample)
 % since we assume that polyremoval uses ones as its constant regressor
 
 % take the whole segment if begsample and endsample are not specified
-if nargin<2 || isempty(begsample)
-  begsample = 1;
-end
-if nargin<3 || isempty(endsample)
-  endsample = size(dat,2);
-end
+begsample = ft_getopt(varargin, 'begsample', 1);
+endsample = ft_getopt(varargin, 'endsample', size(dat,2));
 
 [dat,baseline] = ft_preproc_polyremoval(dat, 0, begsample, endsample);
 

@@ -1,14 +1,20 @@
-function [dat,beta,x] = ft_preproc_detrend(dat, begsample, endsample)
+function [dat,beta,x] = ft_preproc_detrend(dat, varargin)
 
 % FT_PREPROC_DETREND removes mean and linear trend from the
 % data using using a General Linear Modeling approach.
 %
 % Use as
-%   [dat] = ft_preproc_detrend(dat, begin, end)
+%   [dat] = ft_preproc_detrend(dat, ...)
 % where
 %   dat        = data matrix (Nchans X Ntime)
-%   begsample  = index of the begin sample for the trend estimate
-%   endsample  = index of the end sample for the trend estimate
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   begsample, endsample
+% when using positional arguments, use [] to skip an optional argument 
+%
+%   begsample  = index of the begin sample for the trend estimate (default = 1)
+%   endsample  = index of the end sample for the trend estimate (default = the last sample)
 %
 % If no begin and end sample are specified for the trend estimate, it
 % will be estimated on the complete data.
@@ -40,11 +46,7 @@ function [dat,beta,x] = ft_preproc_detrend(dat, begsample, endsample)
 % $Id$
 
 % take the whole segment if begsample and endsample are not specified
-if nargin<2 || isempty(begsample)
-  begsample = 1;
-end
-if nargin<3|| isempty(endsample)
-  endsample = size(dat,2);
-end
+begsample = ft_getopt(varargin, 'begsample', 1);
+endsample = ft_getopt(varargin, 'endsample', size(dat,2));
 
 [dat,beta,x] = ft_preproc_polyremoval(dat, 1, begsample, endsample);

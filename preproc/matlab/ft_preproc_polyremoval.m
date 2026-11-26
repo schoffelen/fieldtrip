@@ -1,14 +1,20 @@
-function [dat,beta,x] = ft_preproc_polyremoval(dat, order, begsample, endsample, flag)
+function [dat,beta,x] = ft_preproc_polyremoval(dat, order, varargin)
 
 % FT_PREPROC_POLYREMOVAL removes an Nth order polynomial from the data
 %
 % Use as
-%   [dat, beta, x] = ft_preproc_polyremoval(dat, order, begsample, endsample, flag)
+%   [dat, beta, x] = ft_preproc_polyremoval(dat, order, ...)
 % where
 %   dat        data matrix (Nchans X Ntime)
 %   order      the order of the polynomial
-%   begsample  index of the begin sample for the estimate of the polynomial
-%   endsample  index of the end sample for the estimate of the polynomial
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   begsample, endsample, flag
+% when using positional arguments, use [] to skip an optional argument 
+%
+%   begsample  index of the begin sample for the estimate of the polynomial (default = 1)
+%   endsample  index of the end sample for the estimate of the polynomial (default = the last sample)
 %   flag       optional boolean (default = true), see below
 % and the output arguments are the data with the polynomial removed, the weights of
 % the basis functions beta (Nchans X order+1) and the basis functions x (order+1 X
@@ -64,15 +70,9 @@ function [dat,beta,x] = ft_preproc_polyremoval(dat, order, begsample, endsample,
 if nargin<2 || isempty(order)
   ft_error('the order of the polynomial should be specified');
 end
-if nargin<3 || isempty(begsample)
-  begsample = 1;
-end
-if nargin<4 || isempty(endsample)
-  endsample = size(dat,2);
-end
-if nargin<5 || isempty(flag)
-  flag = true;
-end
+begsample = ft_getopt(varargin, 'begsample', 1);
+endsample = ft_getopt(varargin, 'endsample', size(dat,2));
+flag      = ft_getopt(varargin, 'flag',      true);
 
 % This does not work on integer data
 typ = class(dat);

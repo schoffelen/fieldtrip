@@ -1,4 +1,4 @@
-function [dat] = ft_preproc_hilbert(dat, option, handlenan, padnan)
+function [dat] = ft_preproc_hilbert(dat, varargin)
 
 % FT_PREPROC_HILBERT computes the Hilbert transform of the data and optionally
 % performs post-processing on the complex representation, e.g. the absolute
@@ -6,9 +6,15 @@ function [dat] = ft_preproc_hilbert(dat, option, handlenan, padnan)
 % to the amplitude envelope.
 %
 % Use as
-%   [dat] = ft_preproc_hilbert(dat, option)
+%   [dat] = ft_preproc_hilbert(dat, ...)
 % where
 %   dat        data matrix (Nchans X Ntime)
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   option, handlenan, padnan
+% when using positional arguments, use [] to skip an optional argument 
+%
 %   option     string that determines whether and how the Hilbert transform should be post-processed, can be
 %                'abs' (default)
 %                'complex'
@@ -48,18 +54,9 @@ function [dat] = ft_preproc_hilbert(dat, option, handlenan, padnan)
 %
 % $Id$
 
-% set the defaults if option is not specified
-if nargin<2 || isempty(option)
-  option = 'abs';
-end
-
-if nargin<3 || isempty(handlenan)
-  handlenan = false; % FIXME: consider making default true
-end
-
-if nargin<4 || isempty(padnan)
-  padnan = 0;
-end
+option    = ft_getopt(varargin, 'option',    'abs');
+handlenan = ft_getopt(varargin, 'handlenan', false); % FIXME: consider making default true
+padnan    = ft_getopt(varargin, 'padnan',    0);
 
 % preprocessing fails on channels that contain NaN
 if any(isnan(dat(:)))

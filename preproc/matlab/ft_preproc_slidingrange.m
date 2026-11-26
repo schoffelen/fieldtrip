@@ -1,13 +1,19 @@
-function y = ft_preproc_slidingrange(dat, width, normalize, varargin)
+function y = ft_preproc_slidingrange(dat, width, varargin)
 
 % FT_PREPROC_SLIDINGRANGE computes the range of the data in a sliding time
 % window of the width specified.
 %
 % Use as
-%   [dat] = ft_preproc_slidingrange(dat, width, normalize)
+%   [dat] = ft_preproc_slidingrange(dat, width, ...)
 % where
 %   dat        data matrix (Nchans x Ntime)
 %   width      width of the smoothing kernel, this should be an odd number since the window needs to be centered on an individual sample
+% 
+% additional input arguments are provided as key-value pairs, or as a set of positional arguments (legacy style),
+% in the following order: 
+%   normalize
+% when using positional arguments, use [] to skip an optional argument 
+%
 %   normalize  boolean, whether to normalize the range of the data with the square root of the window size (default = false)
 %
 % If the data contains NaNs, these are ignored for the computation, but retained in
@@ -35,15 +41,7 @@ function y = ft_preproc_slidingrange(dat, width, normalize, varargin)
 %
 % $Id$
 
-if nargin>3
-  % for backward compatibility, this function was first implemented as ft_preproc_slidingrange(dat, width, ...)
-  % with 'normalize' as an optional key-value pair, but all other PREPROC functions take fixed input arguments
-  normalize = varargin{1};
-end
-
-if nargin<3 || isempty(normalize)
-  normalize = false;
-end
+normalize = ft_getopt(varargin, 'normalize', false);
 
 % preprocessing fails on channels that contain NaN
 if any(isnan(dat(:)))
