@@ -51,9 +51,8 @@ for n=c.nout:-1:1
     tmp = cell(1, n);
     args = c.args;
     if ~isempty(extra)
-      % the key-value pair is only recognised after all positional arguments
-      npos = -nargin(c.fname) - 1;
-      args(end+1:npos) = {[]};
+      % the backend can only be combined with optional arguments as key-value pairs
+      args = keyvalargs(c.fname, args);
     end
     [tmp{:}] = feval(c.fname, args{:}, extra{:});
     out = tmp;
@@ -63,3 +62,26 @@ for n=c.nout:-1:1
     err = e.message;
   end
 end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function args = keyvalargs(fname, args)
+% convert the optional input arguments that are given as positional arguments into
+% key-value pairs, with the names in the list of the gateway function
+npos = -nargin(fname) - 1;  % the number of required arguments, before varargin
+if numel(args)<=npos
+  % some of these can be optional, e.g. Fl of ft_preproc_dftfilter
+  args(end+1:npos) = {[]};
+  return
+end
+tok  = regexp(fileread(which(fname)), '\nlist\s*=\s*\{([^}]*)\}', 'tokens', 'once');
+list = regexp(tok{1}, '''(\w+)''', 'tokens');
+list = [list{:}];
+opt  = args(npos+1:end);
+keys = opt(1:2:end);
+if mod(numel(opt), 2)==0 && all(cellfun(@ischar, keys)) && all(ismember(keys, list))
+  % these are already key-value pairs
+  return
+elseif numel(opt)<=numel(list)
+  opt = reshape([list(1:numel(opt)); opt], 1, []);
+end
+args = [args(1:npos) opt];

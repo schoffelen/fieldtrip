@@ -131,6 +131,11 @@ for i=1:size(shapes,1)
     case 'ft_preproc_padding',         c{end+1} = mk(l, fname, {dat, 'mean', 2}, 1);
     case 'ft_preproc_hilbert',         c{end+1} = mk(l, fname, {dat, 'abs', [], []}, 1);
   end
+  filters = {'ft_preproc_lowpassfilter', 35; 'ft_preproc_highpassfilter', 1; 'ft_preproc_bandpassfilter', [1 35]; 'ft_preproc_bandstopfilter', [48 52]};
+  k = find(strcmp(fname, filters(:,1)));
+  if strcmp(l, 'shape_row') && ~isempty(k)
+    c{end+1} = mk(l, fname, {dat, 1000, filters{k,2}, 2, 'but', 'twopass', [], [], [], [], [], []}, 3);
+  end
   % for these functions a single sample makes no sense, only the row vector is tested
   if strcmp(l, 'shape_row')
     switch fname
@@ -183,8 +188,23 @@ c{end+1} = mk('firws_zerophase_kaiser',     fname, {dat, Fs, F, [], 'firws', 'on
 c{end+1} = mk('firws_zerophase_usefftfilt', fname, {dat, Fs, F, [], 'firws', 'onepass-zerophase', [], [], [],         [],   [], 'yes'},   3);
 % single precision input
 c{end+1} = mk('but_twopass_single', fname, {single(dat), Fs, F, 2, 'but', 'twopass', [], [], [], [], [], []}, 3);
+% the order or transition width of the windowed sinc filter given, with warnings
+c{end+1} = mk('firws_zerophase_order500',      fname, {dat, Fs, F, 500, 'firws', 'onepass-zerophase', [], [],  [], [], [], []}, 3);
+c{end+1} = mk('firws_zerophase_order20_low',   fname, {dat, Fs, F, 20,  'firws', 'onepass-zerophase', [], [],  [], [], [], []}, 3);
+c{end+1} = mk('firws_zerophase_order500_df1',  fname, {dat, Fs, F, 500, 'firws', 'onepass-zerophase', [], 1,   [], [], [], []}, 3);
+% an odd order of the FIR filter, which is incremented for highpass and bandstop filters
+c{end+1} = mk('fir_twopass_order31',           fname, {dat, Fs, F, 31,  'fir',   'twopass',           [], [],  [], [], [], []}, 3);
+% an unstable Butterworth filter, with and without the instabilityfix
+datlong = rnd(2, 2, 5000, 1);
+for fix = {'no', 'reduce', 'split'}
+  c{end+1} = mk(['but_order10_unstable_' fix{1}], fname, {datlong, Fs, Flow(F), 10, 'but', 'twopass', fix{1}, [], [], [], [], []}, 3);
+end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function F = Flow(F)
+% cutoff frequencies close to zero, which make a Butterworth filter of high order unstable
+F = F/50;
+
 function c = rangecases(fname, nout)
 % baselinecorrect and detrend: ft_preproc_xx(dat, begsample, endsample)
 dat = rnd(1, 4, 1000, 1);

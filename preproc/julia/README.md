@@ -9,21 +9,35 @@ for the full description of the phases.
     preproc/ft_preproc_<name>.m      gateways (generated, do not edit)
     preproc/matlab/                  the original MATLAB implementations
     preproc/matlab/private/          their private helpers (moved down with them)
-    preproc/private/                 helper of the gateways (ft_preproc_dispatch)
+    preproc/private/                 helpers of the gateways (ft_preproc_dispatch, fixvarargin)
     preproc/julia/                   Julia package, test cases, reference tools
 
-The gateways have the same signature as the originals with a `varargin` appended
-(`ft_preproc_dftfilter` and `ft_preproc_slidingrange` already had one). They select
-the implementation with an optional trailing key-value pair:
+The changed originals take their required input arguments positionally, and their optional
+input arguments as key-value pairs, read with `ft_getopt`. The gateways have the same
+required input arguments, followed by a `varargin`. For backward compatibility they
+also accept the optional input arguments positionally (legacy style, `[]` to skip
+an argument if default is requested), and convert them into key-value pairs with `private/fixvarargin.m`.
+The implementation is selected with the optional key-value pair `'backend'`, which can
+only be combined in a function call with key-value pairs, not with positional arguments:
 
-    dat = ft_preproc_smooth(dat, n, [], 'backend', 'matlab')   % default
-    dat = ft_preproc_smooth(dat, n, [], 'backend', 'julia')    % only for the ported functions
+    dat = ft_preproc_bandpassfilter(dat, Fs, Fbp, [], 'firws')                          % legacy, always 'matlab'
+    dat = ft_preproc_bandpassfilter(dat, Fs, Fbp, 'type', 'firws')                      % default 'matlab'
+    dat = ft_preproc_bandpassfilter(dat, Fs, Fbp, 'type', 'firws', 'backend', 'julia')  % only for the ported functions
 
-All preceding positional arguments have to be given (`[]` for the defaults). The
-gateways are generated from the originals with `python3 preproc/julia/make_gateways.py`;
-re-run it after changing the signature or the help of an original. `preproc/matlab/`
-is deliberately not on the MATLAB path (it contains functions with the same names as
-the gateways); the originals are reached through `private/ft_preproc_dispatch.m`.
+In FieldTrip, the backend is selected with `cfg.backend = 'matlab'` (default) or
+`'julia'` in the functions that call `private/preproc.m` or the `ft_preproc_*`
+functions directly (e.g. `ft_preprocessing`, `ft_timelockanalysis`,
+`ft_resampledata`); `preproc.m` passes it on to every `ft_preproc_*` call. The copies of
+`ft_preproc_*` functions in the private folders of other modules (e.g. `specest`) are the
+MATLAB originals, without a backend switch.
+
+The gateways are generated from the originals with `python3 preproc/julia/make_gateways.py`;
+re-run it after changing the signature, the options or the help of an original. The
+names of the options, and their order as positional arguments, are taken from the
+`ft_getopt(varargin, ...)` calls in the original, in the order in which they appear.
+`preproc/matlab/` is deliberately not on the MATLAB path (it contains functions with
+the same names as the gateways); the originals are reached through
+`private/ft_preproc_dispatch.m`.
 
 ## Toolchain
 
@@ -49,16 +63,16 @@ Notes:
 
 ## Julia package and bridge
 
-The Julia code is the package `FieldTripPreproc` in `preproc/julia/FieldTripPreproc/`.
+The Julia code is the package `Preproc` in `preproc/julia/preproc/`.
 Install its dependencies once per Julia version (`setup.jl` adds them to `Project.toml` and writes a `Manifest.toml`,
 which is ignored by git):
 
     julia preproc/julia/setup.jl
-    julia --project=preproc/julia/FieldTripPreproc preproc/julia/FieldTripPreproc/test/runtests.jl   # Julia unit tests
+    julia --project=preproc/julia/preproc preproc/julia/preproc/test/runtests.jl   # Julia unit tests
 
 `preproc/private/ft_julia_call.m` starts the Julia that is embedded in MATLAB (Mex.jl)
 at the first call, activates the package environment, loads the package, and keeps the
-session alive. The functions are called through `FieldTripPreproc.mexcall`, which catches
+session alive. The functions are called through `Preproc.mexcall`, which catches
 Julia errors and returns them as a message; `ft_julia_call` re-raises them as MATLAB errors
 (identifier `FieldTrip:preproc:julia`). A Julia exception must never reach Mex.jl itself:
 its conversion into a MATLAB MException leaves Julia-owned wrappers around mxArrays that
@@ -71,12 +85,28 @@ backend warns (same identifier) and falls back to the `'matlab'` backend.
 'not implemented yet' error for `'backend', 'julia'`. Ported so far: `rectify`
 (smoke test of the bridge), `derivative`, `detrend`, `polyremoval`, `baselinecorrect`,
 `standardize`, `rereference`, `padding`, `medianfilter`, `slidingrange`, `smooth`
-(not its `'regsmooth'` option), `hilbert`, `denoise`, `dftfilter` and `resample`. For
-`resample` the Julia code reproduces either the Signal Processing Toolbox or the
-replacements in `external/signal`, whichever the original would use (the dispatch passes
-`'matlab'` or `'compat'`); these differ in the normalisation of the anti-aliasing filter. The options (defaults,
-`[]`) are handled on the MATLAB side (`juliaargs` in the dispatch); a Julia function with
-several outputs returns a `Vector{Any}`.
+(not its `'regsmooth'` option), `hilbert`, `denoise`, `dftfilter`, `resample`, and the
+filters `lowpassfilter`, `highpassfilter`, `bandpassfilter` and `bandstopfilter` (all filter
+types and directions, `instabilityfix` and `usefftfilt`; not `plotfiltresp`). Where the
+Signal Processing Toolbox and its replacements in `external/signal` differ (`resample`,
+`fir1`, `butter`, `filtfilt`, `firls`), the Julia code reproduces whichever the original
+would use: the dispatch passes the option `variants` with `'matlab'` or `'compat'` per
+function.
+
+The options are handled in Julia. The Julia functions take the required input arguments
+of the original positionally, and its optional input arguments as keyword arguments with
+the same names and defaults, e.g. `bandpassfilter(dat, Fs, Fbp; type="firws")`.
+`ft_julia_call` passes the required arguments and the key-value pairs from the gateway as
+two cell-arrays to `mexcall`, which calls the function with the key-value pairs as keyword
+arguments. As with `ft_getopt`, an empty value (`[]`) means the default, and an option
+that the function does not have gives an error. Boolean options can also be `'yes'` or
+`'no'`, as with `istrue`. The Julia functions give their warnings (e.g. "data contains NaN
+values", `firws:filterOrderLow`) with `_warn`; `mexcall` returns them to `ft_julia_call`,
+which gives them with `ft_warning`, also when the function then errors. The `ft_info`
+messages of `firws` are not given. A Julia function with several outputs returns a
+`Vector{Any}`; a named tuple arrives in MATLAB as a structure (the state of
+`standardize`), and a structure arrives in Julia as a `Dict`. Errors that are raised in
+Julia lose their MATLAB identifier and have `FieldTrip:preproc:julia`.
 
 Compare the Julia backend with the reference data, e.g. from MATLAB in `preproc/julia`:
 
@@ -143,17 +173,17 @@ the gateways (default backend `'matlab'`).
 
 ## Known issues in the original code
 
-- `ft_preproc_polyremoval` with `flag=true` calls a function `standardise` that does
-  not exist in FieldTrip, so this option errors. It is therefore not part of the test
-  cases.
+- The old `ft_preproc_polyremoval` with `flag=true` calls a function `standardise` that does
+  not exist in FieldTrip, so this option should error (but was never caught). Therefore, some
+  changes were made to the m-file as well.
 
 ## Polynomial removal: the default of the flag
 
-`ft_preproc_polyremoval` (and with it `ft_preproc_detrend`) standardises the time axis,
+`ft_preproc_polyremoval` (and with it `ft_preproc_detrend`) now standardises the time axis,
 from which the polynomial basis functions are made, by default (`flag` = true). Without
-it the estimate is so ill-conditioned for high orders and many samples that the polynomial
-is not removed properly, in the MATLAB original as well as in the Julia code. The data with
-the polynomial removed is the same for both settings (except for numerical precision), but
+it (as it was default before) the estimate is so ill-conditioned for higher orders and long time axes,
+so that the polynomial is not removed properly, in the MATLAB original as well as in the Julia code.
+The data with the polynomial removed is the same for both settings (except for numerical precision), but
 the weights `beta` and the basis functions `x` differ. The default used to be false. Because
 `ft_preproc_detrend` calls `ft_preproc_polyremoval`, its reference data has to be regenerated
 after this change.
