@@ -1,25 +1,26 @@
 """
-    dftfilter(dat, Fs, Fl, dftreplace="zero", dftbandwidth=NaN, dftneighbourwidth=NaN)
+    dftfilter(dat, Fs, Fl=50; dftreplace="zero", dftbandwidth=[1, 2, 3], dftneighbourwidth=[2, 2, 2])
 
-Removes line noise at the frequencies `Fl` from the data (channels by samples) with
-sampling frequency `Fs`. The method `dftreplace` is one of
+Removes line noise at the frequencies `Fl` (default 50 Hz) from the data (channels by
+samples) with sampling frequency `Fs`. The method `dftreplace` is one of
 - `"zero"`: a sine and cosine are fitted at each frequency and subtracted;
 - `"neighbour"`: the amplitude in the band `Fl ± dftbandwidth` is replaced by the mean
   amplitude in the neighbouring bands of width `dftneighbourwidth`, retaining the phase;
 - `"neighbour_fft"`: spectrum interpolation, the same in the frequency domain, which
   requires an integer number of cycles of the line frequency in the data.
 `dftbandwidth` and `dftneighbourwidth` have one value per frequency; they are not used
-for `"zero"`. The defaults of the options are handled by the MATLAB gateway. Port of
-`ft_preproc_dftfilter`.
+for `"zero"`. Port of `ft_preproc_dftfilter`.
 """
-function dftfilter(dat::DataIn, Fs::Real, Fl::Union{Real,AbstractVecOrMat{<:Real}},
-                   dftreplace::AbstractString = "zero",
-                   dftbandwidth::Union{Real,AbstractVecOrMat{<:Real}} = NaN,
-                   dftneighbourwidth::Union{Real,AbstractVecOrMat{<:Real}} = NaN)
+function dftfilter(dat::DataIn, Fs::Real, Fl=50; dftreplace="zero", dftbandwidth=[1, 2, 3],
+                   dftneighbourwidth=[2, 2, 2])
     dat = _mat(dat)
+    _nanwarning(dat)
     T   = _floattype(dat)
-    out = _dftfilter(Matrix{Float64}(dat), Float64(Fs), Float64.(vec(collect(Fl))), dftreplace,
-                     Float64.(vec(collect(dftbandwidth))), Float64.(vec(collect(dftneighbourwidth))))
+    Fl  = _vector(_default(Fl, 50))
+    dftreplace = String(_default(dftreplace, "zero"))
+    bw  = _vector(_default(dftbandwidth, [1, 2, 3]))
+    nw  = _vector(_default(dftneighbourwidth, [2, 2, 2]))
+    out = _dftfilter(Matrix{Float64}(dat), Float64(Fs), Fl, dftreplace, bw, nw)
     return _restore(T, out)
 end
 

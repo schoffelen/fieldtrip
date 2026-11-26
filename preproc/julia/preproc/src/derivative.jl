@@ -1,16 +1,17 @@
 """
-    derivative(dat, order=1, deltat=1)
+    derivative(dat; order=1, deltat=1)
 
 Temporal `order`-th derivative of the data (channels by samples), computed by
 applying the central-difference gradient `order` times and dividing by `deltat`.
 Port of `ft_preproc_derivative`. NaNs propagate to neighbouring samples.
 """
-function derivative(dat::DataIn, order::Real=1, deltat::Real=1)
+function derivative(dat::DataIn; order=1, deltat=1)
     dat = _mat(dat)
-    n  = _int(order, "order")
+    _nanwarning(dat)
+    n  = _int(_scalar(_default(order, 1)), "order")
     T  = _floattype(dat)
     d  = Matrix{T}(dat)
-    dt = T(deltat)
+    dt = T(_scalar(_default(deltat, 1)))
     for _ in 1:n
         d = _gradient(d) ./ dt
     end

@@ -1,23 +1,28 @@
 """
-    rereference(dat, refchan, method="avg", handlenan=false, leadfield=[])
+    rereference(dat; refchan="all", method="avg", handlenan=false, leadfield=nothing)
 
-Rereference the data (channels by samples) to the channels `refchan`, with `method`
-`"avg"`, `"median"` or `"rest"` (which needs the `leadfield`, channels by sources).
-With `handlenan=true`, NaNs in the reference channels are ignored for `"avg"` and
-`"median"`. Returns `Any[dat, ref]`, with `ref` the reference signal (1 by samples), but
-only `Any[dat]` for `"rest"`, as in the MATLAB original, where that output is not
-assigned. With `"rest"` the output has only the rows of `refchan`. Port of
+Rereference the data (channels by samples) to the channels `refchan` (indices, or
+`"all"`), with `method` `"avg"`, `"median"` or `"rest"` (which needs the `leadfield`,
+channels by sources). With `handlenan=true`, NaNs in the reference channels are ignored
+for `"avg"` and `"median"`. Returns `Any[dat, ref]`, with `ref` the reference signal (1
+by samples), but only `Any[dat]` for `"rest"`, as in the MATLAB original, where that
+output is not assigned. With `"rest"` the output has only the rows of `refchan`. Port of
 `ft_preproc_rereference`.
 """
-function rereference(dat::DataIn, refchan, method::AbstractString="avg",
-                     handlenan::Union{Bool,Real}=false, leadfield::AbstractMatrix{<:Real}=zeros(0, 0))
+function rereference(dat::DataIn; refchan="all", method="avg", handlenan=false, leadfield=nothing)
     dat = _mat(dat)
     T   = _floattype(dat)
     d   = Matrix{T}(dat)
-    idx = _chanidx(refchan)
+    refchan = _default(refchan, "all")
+    method  = String(_default(method, "avg"))
+    handlenan = _istrue(_default(handlenan, false))
+    idx = refchan isa AbstractString && refchan == "all" ? collect(1:size(d, 1)) : _chanidx(refchan)
+    if method == "rest" && _isempty(leadfield)
+        throw(ArgumentError("Leadfield is required to re-refer to REST"))
+    end
     ref = d[idx, :]
 
-    if any(isnan, ref) && Bool(handlenan)
+    if any(isnan, ref) && handlenan
         if method == "avg"
             r = _nanmean1(ref)
         elseif method == "median"
@@ -28,13 +33,13 @@ function rereference(dat::DataIn, refchan, method::AbstractString="avg",
             throw(ArgumentError("unsupported method"))
         end
     else
+        _nanwarning(d)
         if method == "avg"
             r = mean(ref, dims=1)
         elseif method == "median"
             r = median(ref, dims=1)
         elseif method == "rest"
-            isempty(leadfield) && throw(ArgumentError("a leadfield is required for REST"))
-            return Any[_rest_refer(ref, Matrix{T}(leadfield)[idx, :])]
+            return Any[_rest_refer(ref, Matrix{T}(_mat(leadfield))[idx, :])]
         else
             throw(ArgumentError("unsupported method"))
         end

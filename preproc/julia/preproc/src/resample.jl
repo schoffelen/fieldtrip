@@ -1,5 +1,5 @@
 """
-    resample(dat, Fold, Fnew, method, variant="matlab")
+    resample(dat, Fold, Fnew, method; variants=nothing)
 
 Resamples the data (channels by samples) from the sampling frequency `Fold` to `Fnew`,
 with `method` one of
@@ -9,15 +9,20 @@ with `method` one of
   sample, as MATLAB `decimate`;
 - `"downsample"`: every `round(Fold/Fnew)`th sample, without filtering;
 - `"fft"`: by truncating or zero-padding the spectrum.
-`variant` selects whether the Signal Processing Toolbox (`"matlab"`) or the replacements
-in fieldtrip/external/signal (`"compat"`) are reproduced: these differ for `"resample"`
-(the normalisation of the filter) and slightly for `"decimate"` (filtfilt).
+`variants` selects whether the Signal Processing Toolbox (`"matlab"`, the default) or
+the replacements in fieldtrip/external/signal (`"compat"`) are reproduced, as a `Dict`
+with the keys `"resample"` and `"filtfilt"` (as the MATLAB gateway passes it): these
+differ for `"resample"` (the normalisation of the filter) and slightly for `"decimate"`
+(filtfilt).
 Returns `[datout, tim, Fnew]`, where `tim` is the resampled sample index `1:nsamples`.
 Port of `ft_preproc_resample`.
 """
-function resample(dat::DataIn, Fold::Real, Fnew::Real, method::AbstractString, variant::AbstractString = "matlab")
+function resample(dat::DataIn, Fold::Real, Fnew::Real, method::AbstractString; variants=nothing)
+    variant = _variant(variants, method == "decimate" ? "filtfilt" : "resample")
     _checkvariant(variant)
     dat = _mat(dat)
+    _nanwarning(dat)
+    Fold == Fnew && _warn("", "requested sampling rate after resampling is the same as the sampling rate of the data, no resampling is performed")
     nsamples = size(dat, 2)
     tim = _resample(reshape(collect(1.0:nsamples), 1, :), Float64(Fold), Float64(Fnew), method, variant)[1]
     datout, Fnew = _resample(dat, Float64(Fold), Float64(Fnew), method, variant)

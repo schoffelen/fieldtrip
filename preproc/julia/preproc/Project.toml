@@ -1,4 +1,4 @@
-name = "FieldTripPreproc"
+name = "Preproc"
 uuid = "5b3a7c1e-9d24-4f6a-8e71-2c0b6d5a4f93"
 version = "0.1.0"
 authors = ["FieldTrip developers"]

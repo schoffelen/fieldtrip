@@ -1,5 +1,5 @@
 """
-    hilbert(dat, option="abs", handlenan=false, padnan=0)
+    hilbert(dat; option="abs", handlenan=false, padnan=0)
 
 The Hilbert transform of the data (channels by samples), post-processed according to
 `option`, which is one of `"abs"` (or `"yes"`), `"complex"` (or `"no"`), `"real"`,
@@ -7,8 +7,12 @@ The Hilbert transform of the data (channels by samples), post-processed accordin
 the non-finite samples are set to zero before the transform and to NaN afterwards,
 extended by `padnan` samples. Port of `ft_preproc_hilbert`.
 """
-function hilbert(dat::DataIn, option::AbstractString = "abs", handlenan::Bool = false, padnan::Real = 0)
+function hilbert(dat::DataIn; option="abs", handlenan=false, padnan=0)
     dat = _mat(dat)
+    _nanwarning(dat)
+    option    = String(_default(option, "abs"))
+    handlenan = _istrue(_default(handlenan, false))
+    padnan    = _scalar(_default(padnan, 0))
     T   = _floattype(dat)
     x   = Matrix{T}(dat)
     if handlenan

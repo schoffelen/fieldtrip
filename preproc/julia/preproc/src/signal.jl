@@ -12,6 +12,14 @@ _round(x::Real) = round(x, RoundNearestTiesAway)
 _checkvariant(variant) = variant in ("matlab", "compat") ||
     throw(ArgumentError("variant should be \"matlab\" or \"compat\", not \"$variant\""))
 
+# The variant for the function name, from the option variants: nothing (the toolbox), a
+# string (the same for all functions), or a Dict or named tuple with one per function, as
+# the MATLAB gateway passes it (a structure).
+_variant(::Nothing, ::AbstractString) = "matlab"
+_variant(v::AbstractString, ::AbstractString) = String(v)
+_variant(v::AbstractDict, name::AbstractString) = String(get(v, name, "matlab"))
+_variant(v::NamedTuple, name::AbstractString) = String(get(v, Symbol(name), "matlab"))
+
 # nanmean(x, 2) of fieldtrip/src: the mean over the non-NaN values of each row, as a
 # column vector; NaN for a row without any non-NaN value.
 function _nanmean_rows(x::AbstractMatrix)

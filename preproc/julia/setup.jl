@@ -1,13 +1,13 @@
-# Installs the dependencies of the FieldTripPreproc package (once per Julia version).
+# Installs the dependencies of the Preproc package (once per Julia version).
 # Run from a terminal:
 #   julia preproc/julia/setup.jl
-# This adds DSP, FFTW, Statistics and LinearAlgebra to FieldTripPreproc/Project.toml
+# This adds DSP, FFTW, Statistics and LinearAlgebra to preproc/Project.toml
 # (if they are not there yet) and writes a Manifest.toml, which is ignored by git.
 # The Julia tests of the package are run with:
-#   julia --project=preproc/julia/FieldTripPreproc preproc/julia/FieldTripPreproc/test/runtests.jl
+#   julia --project=preproc/julia/preproc preproc/julia/preproc/test/runtests.jl
 using Pkg
-Pkg.activate(joinpath(@__DIR__, "FieldTripPreproc"))
+Pkg.activate(joinpath(@__DIR__, "preproc"))
 Pkg.add(["DSP", "FFTW", "Statistics", "LinearAlgebra"])
 Pkg.instantiate()
 Pkg.precompile()
-println("FieldTripPreproc is ready: ", Pkg.project().path)
+println("Preproc is ready: ", Pkg.project().path)

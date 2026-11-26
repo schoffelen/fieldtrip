@@ -1,5 +1,5 @@
 """
-    slidingrange(dat, width, normalize=false)
+    slidingrange(dat, width; normalize=false)
 
 Range (maximum minus minimum, ignoring NaNs) of the data (channels by samples) in a
 sliding window of `width` samples (odd) that is centered on each sample and truncated at
@@ -7,8 +7,10 @@ the edges. If `normalize`, the range is divided by `sqrt(width)`. The output is 
 `Float64`, like the MATLAB original, which assigns into arrays of doubles. Port of
 `ft_preproc_slidingrange`.
 """
-function slidingrange(dat::DataIn, width::Real, normalize::Bool=false)
+function slidingrange(dat::DataIn, width::Real; normalize=false)
     dat = _mat(dat)
+    _nanwarning(dat)
+    normalize = _istrue(_default(normalize, false))
     w = _int(width, "width")
     iseven(w) && throw(ArgumentError("width should be an odd number"))
     w >= 1 || throw(ArgumentError("width should be positive"))

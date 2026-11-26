@@ -1,15 +1,14 @@
 """
-    padding(dat, padtype, prepadlength, postpadlength=prepadlength)
+    padding(dat, padtype, prepadlength; postpadlength=prepadlength)
 
 Add or remove samples at the start and end of the data (channels by samples). `padtype` is
 `"zero"`, `"mean"`, `"localmean"`, `"edge"`, `"mirror"`, `"nan"` or `"remove"`. Port of
 `ft_preproc_padding`; the local mean uses at most half of the data for each edge.
 """
-function padding(dat::DataIn, padtype::AbstractString, prepadlength::Real,
-                 postpadlength::Real=prepadlength)
+function padding(dat::DataIn, padtype::AbstractString, prepadlength::Real; postpadlength=prepadlength)
     dat = _mat(dat)
     pre  = _int(prepadlength, "prepadlength")
-    post = _int(postpadlength, "postpadlength")
+    post = _int(_scalar(_default(postpadlength, prepadlength)), "postpadlength")
     Tin  = eltype(dat)
     T    = _floattype(dat)
     d    = Matrix{T}(dat)

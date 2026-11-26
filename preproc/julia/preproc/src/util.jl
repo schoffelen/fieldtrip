@@ -1,0 +1,86 @@
+# Small helpers shared by the functions in this package.
+
+# Arguments arrive from MATLAB as doubles, also if they are integer-valued.
+function _int(x::Real, name::AbstractString)
+    isinteger(x) || throw(ArgumentError("$name should be an integer, not $x"))
+    return Int(x)
+end
+
+# Computations are done in the floating-point type of the data; other types
+# (integers) are computed in Float64.
+_floattype(::AbstractArray{T}) where {T<:AbstractFloat} = T
+_floattype(::AbstractArray) = Float64
+
+# Convert a Float64 result back to the element type of the input (like the
+# cast() at the end of the MATLAB functions).
+_restore(::Type{T}, x::AbstractArray{Float64}) where {T<:AbstractFloat} = Array{T}(x)
+function _restore(::Type{T}, x::AbstractArray{Float64}) where {T<:Integer}
+    lo, hi = Float64(typemin(T)), Float64(typemax(T))
+    return map(v -> isnan(v) ? zero(T) : round(T, clamp(v, lo, hi), RoundNearestTiesAway), x)
+end
+
+# Pseudo-inverse with the same tolerance as the MATLAB function pinv:
+# max(size(A)) * eps(norm(A)), where norm(A) is the largest singular value.
+function _pinv(A::AbstractMatrix{Float64})
+    F = svd(A)
+    isempty(F.S) && return zeros(size(A, 2), size(A, 1))
+    tol  = maximum(size(A)) * eps(maximum(F.S))
+    keep = F.S .> tol
+    return (F.V[:, keep] * Diagonal(1 ./ F.S[keep])) * F.U[:, keep]'
+end
+
+# Mex.jl passes a MATLAB matrix as a Matrix, also a row vector (1 by N), but a column
+# vector (N by 1) as a Vector and a scalar as a number. The data of the preproc functions
+# is a matrix of channels by samples, so a Vector is N channels with one sample and a
+# number is one channel with one sample.
+const DataIn = Union{Real,AbstractVecOrMat{<:Real}}
+_mat(x::Real) = fill(x, 1, 1)
+_mat(x::AbstractVector) = reshape(x, :, 1)
+_mat(x::AbstractMatrix) = x
+
+# ---------------------------------------------------------------------------------
+# Options and warnings, for the functions that are called from MATLAB
+
+# Warnings are given with _warn. When the function is called through mexcall, they are
+# collected and returned to MATLAB, where they are given with ft_warning; otherwise they
+# are given as Julia warnings.
+const _WARNINGS = Tuple{String,String}[]
+const _COLLECT  = Ref(false)
+function _warn(id::AbstractString, msg::AbstractString)
+    if _COLLECT[]
+        push!(_WARNINGS, (String(id), String(msg)))
+    else
+        @warn msg id
+    end
+    return nothing
+end
+
+# the warning of the MATLAB originals for data with NaNs
+function _nanwarning(x...)
+    any(a -> any(isnan, a), x) && _warn("FieldTrip:dataContainsNaN", "data contains NaN values")
+    return nothing
+end
+
+# An option with an empty value is not specified, as with ft_getopt in MATLAB, where []
+# (or '') means that the default is used.
+_isempty(x) = x === nothing || ((x isa AbstractArray || x isa AbstractString) && isempty(x))
+_default(x, default) = _isempty(x) ? default : x
+
+# istrue in MATLAB: a boolean option can also be a number or a string such as 'yes'
+_istrue(x::Bool) = x
+_istrue(x::Real) = x != 0
+_istrue(x::AbstractArray) = all(_istrue, x)
+function _istrue(x::AbstractString)
+    s = lowercase(x)
+    s in ("yes", "true", "on", "y") && return true
+    s in ("no", "false", "off", "n") && return false
+    throw(ArgumentError("cannot determine whether \"$x\" is true or false"))
+end
+
+# a scalar option, which arrives from MATLAB as a number, or as a 1x1 array in a cell
+_scalar(x::Real) = x
+_scalar(x::AbstractArray{<:Real}) = length(x) == 1 ? x[1] : throw(ArgumentError("a scalar is expected"))
+
+# a vector option, which arrives from MATLAB as a number, a Vector or a 1xN Matrix
+_vector(x::Real) = [Float64(x)]
+_vector(x::AbstractArray{<:Real}) = Float64.(vec(x))

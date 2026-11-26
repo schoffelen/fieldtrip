@@ -1,5 +1,5 @@
 """
-    denoise(dat, refdat, hilbertflag=false)
+    denoise(dat, refdat; hilbertflag=false)
 
 Regresses the reference channels `refdat` out of the data `dat` (both channels by
 samples), after removing the mean (ignoring NaNs) of both. With `hilbertflag` the real
@@ -7,9 +7,11 @@ and imaginary parts of the Hilbert transform of the references are used as regre
 Returns `[dat, w]` with the cleaned data and the regression weights. Port of
 `ft_preproc_denoise`.
 """
-function denoise(dat::DataIn, refdat::DataIn, hilbertflag::Real = false)
+function denoise(dat::DataIn, refdat::DataIn; hilbertflag=false)
     dat    = _mat(dat)
     refdat = _mat(refdat)
+    _nanwarning(dat, refdat)
+    hilbertflag = _scalar(_default(hilbertflag, false))
     T  = _floattype(dat)
     x  = Matrix{Float64}(dat)
     r  = Matrix{Float64}(refdat)

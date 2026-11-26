@@ -34,8 +34,11 @@ end
 Median filter of the data with a kernel of length `order`; the edges are handled by
 padding with the local mean over half of the kernel. Port of `ft_preproc_medianfilter`.
 """
-function medianfilter(dat::DataIn, order::Real)
+function medianfilter(dat::DataIn, order)
     dat = _mat(dat)
+    _isempty(order) && throw(ArgumentError("the order of the median filter is not specified"))
+    _nanwarning(dat)
+    order = _scalar(order)
     pad = ceil(Int, _int(order, "order") / 2)
     d   = padding(dat, "localmean", pad)
     d   = medfilt1(d, order)

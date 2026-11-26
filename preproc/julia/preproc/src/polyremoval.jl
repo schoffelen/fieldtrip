@@ -1,5 +1,5 @@
 """
-    polyremoval(dat, order, begsample=1, endsample=size(dat,2), flag=true)
+    polyremoval(dat, order; begsample=1, endsample=size(dat,2), flag=true)
 
 Remove a polynomial of order `order` from the data (channels by samples), estimated
 by least squares on the samples `begsample:endsample`. Returns `Any[dat, beta, x]`,
@@ -23,12 +23,14 @@ precision, but `beta` and `x` are not: with the flag the weight of the constant 
 function is the fitted value in the centre of the time axis, and the second basis
 function is the standardised time axis.
 """
-function polyremoval(dat::DataIn, order::Real, begsample::Real=1,
-                     endsample::Real=size(dat, 2), flag::Union{Bool,Real}=true)
+function polyremoval(dat::DataIn, order; begsample=1, endsample=nothing, flag=true)
     dat = _mat(dat)
-    order     = _int(order, "order")
-    begsample = _int(begsample, "begsample")
-    endsample = _int(endsample, "endsample")
+    _isempty(order) && throw(ArgumentError("the order of the polynomial should be specified"))
+    _nanwarning(dat)
+    order     = _int(_scalar(order), "order")
+    begsample = _int(_scalar(_default(begsample, 1)), "begsample")
+    endsample = _int(_scalar(_default(endsample, size(dat, 2))), "endsample")
+    flag      = _istrue(_default(flag, true))
     order >= 0 || throw(ArgumentError("order should not be negative"))
 
     Tin = eltype(dat)
@@ -56,7 +58,7 @@ function polyremoval(dat::DataIn, order::Real, begsample::Real=1,
 
     # the basis functions, with a "time" axis that starts at zero
     basis = Float64.(0:nsamples-1)
-    if !iszero(flag)
+    if flag
         basis = basis .- mean(basis)
         sd    = std(basis)
         sd > 0 && (basis = basis ./ sd)   # the standard deviation is zero (or NaN) for one sample
@@ -83,26 +85,24 @@ function polyremoval(dat::DataIn, order::Real, begsample::Real=1,
 end
 
 """
-    detrend(dat, begsample=1, endsample=size(dat,2))
+    detrend(dat; begsample=1, endsample=size(dat,2))
 
 Remove the mean and the linear trend, i.e. `polyremoval` of order 1 (with its default
 `flag=true`, so the second basis function in `x` is the standardised time axis). Returns
 `Any[dat, beta, x]`. Port of `ft_preproc_detrend`.
 """
-function detrend(dat::DataIn, begsample::Real=1, endsample::Real=size(dat, 2))
-    dat = _mat(dat)
-    return polyremoval(dat, 1, begsample, endsample)
+function detrend(dat::DataIn; begsample=1, endsample=nothing)
+    return polyremoval(dat, 1; begsample=begsample, endsample=endsample)
 end
 
 """
-    baselinecorrect(dat, begsample=1, endsample=size(dat,2))
+    baselinecorrect(dat; begsample=1, endsample=size(dat,2))
 
 Subtract the baseline (the mean over `begsample:endsample`) from each channel. Returns
 `Any[dat, baseline]`. Port of `ft_preproc_baselinecorrect`, which is `polyremoval` of
 order 0; the baseline is therefore the weight of the constant basis function.
 """
-function baselinecorrect(dat::DataIn, begsample::Real=1, endsample::Real=size(dat, 2))
-    dat = _mat(dat)
-    r = polyremoval(dat, 0, begsample, endsample)
+function baselinecorrect(dat::DataIn; begsample=1, endsample=nothing)
+    r = polyremoval(dat, 0; begsample=begsample, endsample=endsample)
     return Any[r[1], r[2]]
 end
