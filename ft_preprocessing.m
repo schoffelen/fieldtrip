@@ -138,6 +138,10 @@ function [data] = ft_preprocessing(cfg, data)
 % long continuous segment or in multiple trials. This is achieved by
 %   cfg.export.dataset    = string with the output file name
 %   cfg.export.dataformat = string describing the output file format, see FT_WRITE_DATA
+%
+% The low-level FT_PREPROC_xxx functions are implemented in MATLAB and, for a subset,
+% in Julia. The implementation is selected with
+%   cfg.backend = 'matlab' (default) or 'julia'
 
 % Copyright (C) 2003-2024, Robert Oostenveld, SMI, FCDC
 %
@@ -188,6 +192,7 @@ cfg = ft_checkconfig(cfg, 'renamed',    {'blcwindow', 'baselinewindow'});
 cfg = ft_checkconfig(cfg, 'renamed',    {'output', 'export'});
 
 % set the defaults
+cfg.backend        = ft_getopt(cfg, 'backend', 'matlab'); % implementation of the FT_PREPROC_xxx functions
 cfg.method         = ft_getopt(cfg, 'method', 'trial');
 cfg.channel        = ft_getopt(cfg, 'channel', 'all');
 cfg.removemcg      = ft_getopt(cfg, 'removemcg', 'no');
@@ -357,8 +362,8 @@ if hasdata
       end
     end
 
-    data.trial{i} = ft_preproc_padding(data.trial{i}, cfg.padtype, begpadding, endpadding);
-    data.time{i}  = ft_preproc_padding(data.time{i}, 'nan',        begpadding, endpadding); % pad time-axis with nans (see bug2220)
+    data.trial{i} = ft_preproc_padding(data.trial{i}, cfg.padtype, begpadding, 'postpadlength', endpadding, 'backend', cfg.backend);
+    data.time{i}  = ft_preproc_padding(data.time{i}, 'nan',        begpadding, 'postpadlength', endpadding, 'backend', cfg.backend); % pad time-axis with nans (see bug2220)
     % do the filtering etc.
     [dataout.trial{i}, dataout.label, dataout.time{i}, cfg] = preproc(data.trial{i}, data.label,  data.time{i}, cfg, begpadding, endpadding);
 
@@ -592,7 +597,7 @@ else
 
       % pad in case of no datapadding
       if ~strcmp(cfg.padtype, 'data')
-        dat = ft_preproc_padding(dat, cfg.padtype, begpadding, endpadding);
+        dat = ft_preproc_padding(dat, cfg.padtype, begpadding, 'postpadlength', endpadding, 'backend', cfg.backend);
         tim = offset2time(offset+begpadding, hdr.Fs, size(dat,2));
       else
         tim = offset2time(offset, hdr.Fs, size(dat,2));
