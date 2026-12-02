@@ -46,5 +46,9 @@ function padding(dat::DataIn, padtype::AbstractString, prepadlength::Real; postp
     else
         throw(ArgumentError("unknown padding option"))
     end
+    # logical data: the concatenation with doubles gives double in MATLAB, except for
+    # "remove" and "mirror", which only index the data
+    Tin == Bool && padtype in ("remove", "mirror") && return Matrix{Bool}(res .!= 0)
+    Tin == Bool && return Matrix{Float64}(res)
     return Tin <: AbstractFloat ? res : _restore(Tin, Matrix{Float64}(res))
 end

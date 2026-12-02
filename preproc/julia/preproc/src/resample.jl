@@ -36,7 +36,8 @@ function _resample(dat::AbstractMatrix, Fold::Float64, Fnew::Float64, method::Ab
     if method == "downsample"
         # without conversion to double; a channel with a NaN becomes all NaN
         fac = Int(_round(Fold / Fnew))
-        datout = Array(dat[:, 1:fac:end])
+        # with upsampling the factor is 0, and 1:0:end is empty in MATLAB
+        datout = fac > 0 ? Array(dat[:, 1:fac:end]) : Array(dat[:, 1:0])
         if eltype(dat) <: AbstractFloat
             datout[vec(any(isnan, dat, dims = 2)), :] .= NaN
         end
@@ -107,7 +108,7 @@ function _polyphase(x::Matrix{Float64}, p::Int, q::Int, variant::AbstractString)
     pqmax = max(p, q)
     fc = 1 / 2 / pqmax
     L  = 2 * 10 * pqmax + 1
-    h  = _firls(L - 1, [0, 2fc, 2fc, 1], [1, 1, 0, 0]) .* _kaiser(L, 5.0, variant)
+    h  = _firls_any(L - 1, [0, 2fc, 2fc, 1], [1.0, 1, 0, 0], variant) .* _kaiser(L, 5.0, variant)
     if variant == "matlab"
         h = p .* h ./ sum(h)
     end

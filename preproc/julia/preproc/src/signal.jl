@@ -114,13 +114,21 @@ function _firls(N::Int, frequencies::AbstractVector{<:Real}, pass::AbstractVecto
     i2 = 2:2:length(omega)
     cos_ints = vcat(omega', sin.((1:N) * omega'))
     q  = [1.0; 1 ./ (1:N)] .* (cos_ints * w)
-    Q  = _toeplitz(q[1:M+1]) + _hankel(q[1:M+1], q[M+1:end])
+    # as in the toolbox: no matrix Q for adjacent bands that span 0 to 1 (the weights
+    # are constant here), Q is then q[1] times the identity, plus q[1] for Q[1,1]
+    F = omega ./ pi
+    fullband = length(F) > 2 && F[1] == 0 && F[end] == 1 && all(F[3:2:end-1] .== F[2:2:end-2])
     cos_ints2 = vcat((omega[i1] .^ 2 .- omega[i2] .^ 2)',
                      cos.((1:M) * omega[i2]') .- cos.((1:M) * omega[i1]')) ./
                 ([2; 1:M] * (omega[i2] .- omega[i1])')
     d  = vcat((-weight .* pass[i1])', (weight .* pass[i2])')
     b  = [1.0; 1 ./ (1:M)] .* ((kron(cos_ints2, [1.0 1.0]) .+ cos_ints[1:M+1, :]) * vec(d))
-    a  = Q \ b
+    if fullband
+        a = b ./ (q[1] .* [2.0; ones(M)])
+    else
+        Q = _toeplitz(q[1:M+1]) + _hankel(q[1:M+1], q[M+1:end])
+        a = Q \ b
+    end
     return vcat(a[end:-1:2], 2 * a[1], a[2:end])
 end
 
@@ -144,11 +152,21 @@ function _filter(b::AbstractVector{Float64}, a::AbstractVector{Float64},
     z = zeros(n)
     z[1:n-1] .= zi
     y = zeros(length(x))
+    # as MATLAB, a scalar a is an FIR filter without feedback, so that NaN or Inf in
+    # the input only affect length(b) output samples (0*NaN in the feedback would
+    # propagate them to the end); an a padded with zeros still has the feedback
+    fir = length(a) == 1
     for i in eachindex(x)
         xi = x[i]
         yi = bb[1] * xi + z[1]
-        for k in 1:n-1
-            z[k] = bb[k+1] * xi + z[k+1] - aa[k+1] * yi
+        if fir
+            for k in 1:n-1
+                z[k] = bb[k+1] * xi + z[k+1]
+            end
+        else
+            for k in 1:n-1
+                z[k] = bb[k+1] * xi + z[k+1] - aa[k+1] * yi
+            end
         end
         y[i] = yi
     end

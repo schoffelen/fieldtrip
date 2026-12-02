@@ -50,6 +50,19 @@ include("dftfilter.jl")
 include("resample.jl")
 include("filters.jl")
 
+# Complex-valued data is not supported (except by rectify): a method per function for
+# complex data that throws a clear error, instead of a MethodError. This only depends
+# on the type of the data, so there is no cost for real data. Remove the function from
+# this list when complex support is added to it.
+const _ComplexIn = Union{Complex,AbstractVecOrMat{<:Complex}}
+for f in (:derivative, :polyremoval, :detrend, :baselinecorrect, :standardize, :rereference,
+          :padding, :medfilt1, :medianfilter, :slidingrange, :smooth, :hilbert, :denoise,
+          :dftfilter, :resample, :lowpassfilter, :highpassfilter, :bandpassfilter, :bandstopfilter)
+    @eval $f(dat::_ComplexIn, args...; kwargs...) = _nocomplex($(string(f)))
+end
+# the reference signal of denoise
+denoise(dat::DataIn, refdat::_ComplexIn; kwargs...) = _nocomplex("denoise")
+
 """
     mexcall(fname, args, options=Any[])
 

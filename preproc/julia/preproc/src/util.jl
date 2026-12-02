@@ -14,6 +14,12 @@ _floattype(::AbstractArray) = Float64
 # Convert a Float64 result back to the element type of the input (like the
 # cast() at the end of the MATLAB functions).
 _restore(::Type{T}, x::AbstractArray{Float64}) where {T<:AbstractFloat} = Array{T}(x)
+# logical data: as MATLAB's logical() or the assignment into a logical array, nonzero
+# is true, and NaN cannot be converted
+function _restore(::Type{Bool}, x::AbstractArray{Float64})
+    any(isnan, x) && throw(ArgumentError("NaN's cannot be converted to logicals."))
+    return x .!= 0
+end
 function _restore(::Type{T}, x::AbstractArray{Float64}) where {T<:Integer}
     lo, hi = Float64(typemin(T)), Float64(typemax(T))
     return map(v -> isnan(v) ? zero(T) : round(T, clamp(v, lo, hi), RoundNearestTiesAway), x)
@@ -22,6 +28,8 @@ end
 # Pseudo-inverse with the same tolerance as the MATLAB function pinv:
 # max(size(A)) * eps(norm(A)), where norm(A) is the largest singular value.
 function _pinv(A::AbstractMatrix{Float64})
+    # MATLAB's svd gives NaN singular values for NaN or Inf, and pinv then gives NaN
+    all(isfinite, A) || return fill(NaN, size(A, 2), size(A, 1))
     F = svd(A)
     isempty(F.S) && return zeros(size(A, 2), size(A, 1))
     tol  = maximum(size(A)) * eps(maximum(F.S))
@@ -34,6 +42,9 @@ end
 # is a matrix of channels by samples, so a Vector is N channels with one sample and a
 # number is one channel with one sample.
 const DataIn = Union{Real,AbstractVecOrMat{<:Real}}
+_nocomplex(fname::AbstractString) =
+    throw(ArgumentError("complex-valued data is not supported by the Julia implementation of $fname"))
+
 _mat(x::Real) = fill(x, 1, 1)
 _mat(x::AbstractVector) = reshape(x, :, 1)
 _mat(x::AbstractMatrix) = x

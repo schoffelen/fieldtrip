@@ -300,6 +300,10 @@ end
     # filter with a FIR filter is a convolution
     x = randn(50)
     @test Preproc._filter([0.5, 0.5], [1.0], x, [0.0]) ≈ 0.5 .* (x .+ [0; x[1:end-1]])
+    # NaN: a scalar a (FIR) affects only length(b) samples, as MATLAB; a padded a spreads it
+    xn = collect(1.0:200); xn[50] = NaN
+    @test findall(isnan, Preproc._filter(fill(0.1, 21), [1.0], xn, zeros(20))) == collect(50:70)
+    @test count(isnan, Preproc._filter(fill(0.1, 21), [1.0, 0, 0, 0], xn, zeros(20))) == 151
     # filtfilt of a constant signal is the constant times the squared DC gain, which for
     # an even-order Chebyshev filter is at the bottom of the passband ripple
     b, a = Preproc._cheby1(4, 0.05, 0.3)
@@ -540,4 +544,35 @@ end
     # single precision
     @test P.lowpassfilter(Float32.(x), Fs, 50.0; type="but", dir="twopass", variants=V)[1] isa Matrix{Float32}
     @test_throws ArgumentError P.lowpassfilter(x, Fs, 50.0; type="foo", dir="twopass", variants=V)
+end
+
+@testset "complex data" begin
+    zc = complex.(randn(2, 100), randn(2, 100))
+    for (f, args) in ((derivative, ()), (polyremoval, (1,)), (detrend, ()), (baselinecorrect, ()),
+                      (standardize, ()), (rereference, ()), (padding, ("zero", 2)), (medfilt1, (3,)),
+                      (medianfilter, (3,)), (slidingrange, (3,)), (smooth, (3,)), (hilbert, ()),
+                      (denoise, (randn(1, 100),)), (dftfilter, (1000,)), (resample, (1000, 500, "resample")),
+                      (lowpassfilter, (1000, 35)), (highpassfilter, (1000, 1)), (bandpassfilter, (1000, [1, 35])),
+                      (bandstopfilter, (1000, [48, 52])))
+        err = try f(zc, args...); nothing catch e; e end
+        @test err isa ArgumentError && occursin("complex-valued data is not supported", err.msg)
+    end
+    @test_throws ArgumentError denoise(randn(2, 100), complex.(randn(1, 100), 1.0))
+    @test rectify(zc) == abs.(zc)
+end
+
+@testset "stress test findings" begin
+    # downsample with upsampling: the factor is 0, which gives no samples, as in MATLAB
+    out = resample(randn(3, 20), 250, 1500, "downsample")
+    @test size(out[1]) == (3, 0)
+    # per-channel NaN in single data: beta is double, as in MATLAB
+    x = randn(Float32, 3, 50); x[2, 10] = NaN
+    r = polyremoval(x, 1)
+    @test eltype(r[1]) == Float32 && eltype(r[2]) == Float64
+    @test eltype(polyremoval(randn(Float32, 3, 50), 1)[2]) == Float32
+    # integer data with the median reference stays integer, rounded as MATLAB
+    xi = Int16[1 -4 32767; 2 -1 32766]
+    r = rereference(xi; method="median")
+    @test r[2] == Int16[2 -3 32767] && eltype(r[1]) == Int16
+    @test r[1] == Int16[-1 -1 0; 0 2 -1]
 end

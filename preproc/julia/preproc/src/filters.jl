@@ -91,6 +91,14 @@ end
 
 # [b, a] = butter(n, Wn, ftype) with ftype "low", "high", "bandpass" or "stop"
 function _butter(n::Int, Wn::Vector{Float64}, ftype::String, variant::String)
+    # the validation of the cutoff frequencies, in the same order as the MATLAB functions
+    if variant == "compat"
+        length(Wn) == 2 && !(Wn[1] < Wn[2]) && throw(ArgumentError("butter: first band edge must be smaller than second"))
+        all(w -> 0 <= w <= 1, Wn) || throw(ArgumentError("butter: critical frequencies must be in (0 1)"))
+    else
+        all(w -> w > 0, Wn) || throw(ArgumentError("Expected Wn to be positive."))
+        all(w -> w < 1, Wn) || throw(ArgumentError("The specified frequencies must be over the (0,1) interval."))
+    end
     if variant == "compat"
         return _butter_compat(n, Wn, ftype)
     end
@@ -285,9 +293,12 @@ function _firls_toolbox(N::Int, freq::AbstractVector{<:Real}, amp::AbstractVecto
     Nodd = isodd(N)
     m = Nodd ? collect(0.0:L) : collect(0:floor(Int, L)) .+ 0.5
     k = Nodd ? m[2:end] : m
-    I1 = m .+ m'
-    I2 = m .- m'
-    G = zeros(length(m), length(m))
+    # the matrix G is only needed if the bands are not adjacent (the weights are constant)
+    if !fullband
+        I1 = m .+ m'
+        I2 = m .- m'
+        G = zeros(length(m), length(m))
+    end
     b = zeros(length(k))
     b0 = 0.0
     for s in 1:2:length(F)
@@ -471,6 +482,11 @@ function _filter_rows(b::Vector{Float64}, a::Vector{Float64}, x::Matrix{Float64}
 end
 
 function _filtfilt_rows(b, a, x::Matrix{Float64}, variant::String)
+    if variant == "matlab"
+        # the toolbox filtfilt validates its input (validateattributes) for all channels
+        all(isfinite, x) || throw(ArgumentError("Expected input signal to be finite."))
+        (all(isfinite, b) && all(isfinite, a)) || throw(ArgumentError("Expected filter coefficients to be finite."))
+    end
     y = similar(x)
     for c in axes(x, 1)
         y[c, :] = _filtfilt(b, a, x[c, :], variant)

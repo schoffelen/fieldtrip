@@ -10,7 +10,8 @@ function smooth(dat::DataIn, n::Real; tol=1e-9)
     dat = _mat(dat)
     _nanwarning(dat)
     k = _int(n, "n")
-    k >= 1 || throw(ArgumentError("the kernel length should be at least 1"))
+    # n = 0 is an empty kernel, which gives zeros as convn in MATLAB
+    k >= 0 || throw(ArgumentError("the kernel length should not be negative"))
     return _smooth(dat, fill(1 / k, k))
 end
 function smooth(dat::DataIn, krn::AbstractArray{<:Real}; tol=1e-9)

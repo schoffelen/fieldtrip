@@ -44,6 +44,16 @@ function rereference(dat::DataIn; refchan="all", method="avg", handlenan=false, 
             throw(ArgumentError("unsupported method"))
         end
     end
+    # logical data stays logical in MATLAB (assignment into the input array)
+    eltype(dat) == Bool && return Any[_restore(Bool, Matrix{Float64}(d .- r)), r]
+    # integer data: the median of integers is an integer in MATLAB (the mean of the two
+    # middle values rounded, ties away from zero), and so is the difference (saturated);
+    # the mean of integer data gives an error in MATLAB, that is not reproduced
+    if eltype(dat) <: Integer && method == "median"
+        Ti = eltype(dat)
+        ri = _restore(Ti, Matrix{Float64}(r))
+        return Any[_restore(Ti, Matrix{Float64}(d) .- Float64.(ri)), ri]
+    end
     return Any[d .- r, r]
 end
 

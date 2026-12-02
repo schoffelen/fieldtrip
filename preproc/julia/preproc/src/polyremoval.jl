@@ -80,7 +80,9 @@ function polyremoval(dat::DataIn, order; begsample=1, endsample=nothing, flag=tr
     end
 
     res = d - beta * x
-    Tbeta = Tin <: AbstractFloat ? Tin : Float64
+    # beta has the type of the data, except in the per-channel computation, where MATLAB
+    # fills a zeros() array, which is double
+    Tbeta = (Tin <: AbstractFloat && !perchannel) ? Tin : Float64
     return Any[_restore(Tin, res), Array{Tbeta}(beta), x]
 end
 
