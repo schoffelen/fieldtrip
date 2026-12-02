@@ -91,6 +91,7 @@ function [dat, label, time, cfg] = preproc(dat, label, time, cfg, begpadding, en
 %   cfg.hilbert       = 'no', 'abs', 'complex', 'real', 'imag', 'absreal', 'absimag' or 'angle' (default = 'no')
 %   cfg.rectify       = 'no' or 'yes'
 %   cfg.precision     = 'single' or 'double' (default = 'double')
+%   cfg.backend       = 'matlab' or 'julia', implementation of the FT_PREPROC_xxx functions (default = 'matlab')
 %   cfg.absdiff       = 'no' or 'yes', computes absolute of the first order difference (i.e. first diff then rectify), using the MATLAB diff function
 %
 % Preprocessing options that you should only use for EEG data are
@@ -179,6 +180,7 @@ if iscell(cfg)
 end
 
 % set the defaults for the rereferencing options
+cfg.backend              = ft_getopt(cfg, 'backend',        'matlab'); % implementation of the FT_PREPROC_xxx functions
 cfg.reref                = ft_getopt(cfg, 'reref',          'no');
 cfg.refchannel           = ft_getopt(cfg, 'refchannel',     {});
 cfg.refmethod            = ft_getopt(cfg, 'refmethod',      'avg');
@@ -275,7 +277,7 @@ if strcmp(cfg.reref, 'yes')
       cfg.refchannel = ft_channelselection(cfg.refchannel, label);
       refindx = match_str(label, cfg.refchannel);
       if isempty(refindx),ft_error('reference channel was not found');end
-      dat = ft_preproc_rereference(dat, refindx, cfg.refmethod);
+      dat = ft_preproc_rereference(dat, 'refchan', refindx, 'method', cfg.refmethod, 'backend', cfg.backend);
       
     case {'rest'}
       cfg.refchannel = ft_channelselection(cfg.refchannel, label);
@@ -319,7 +321,7 @@ if strcmp(cfg.reref, 'yes')
         ft_warning('There is no label info in the leadfield, there is no guarantee that the order of the channels in leadfield is the same as in the data');
       end
       
-      dat   = ft_preproc_rereference(dat, refindx, cfg.refmethod, [], G); % re-referencing
+      dat   = ft_preproc_rereference(dat, 'refchan', refindx, 'method', cfg.refmethod, 'leadfield', G, 'backend', cfg.backend); % re-referencing
       label = label(refindx); % re-referenced channel labels
       
     case {'bipolar', 'laplace', 'doublebanana', 'longitudinal', 'circumferential', 'transverse'}
@@ -368,7 +370,7 @@ if ~isempty(cfg.denoise)
   hflag    = isfield(cfg.denoise, 'hilbert') && strcmp(cfg.denoise.hilbert, 'yes');
   datlabel = match_str(label, cfg.denoise.channel);
   reflabel = match_str(label, cfg.denoise.refchannel);
-  tmpdat   = ft_preproc_denoise(dat(datlabel,:), dat(reflabel,:), hflag);
+  tmpdat   = ft_preproc_denoise(dat(datlabel,:), dat(reflabel,:), 'hilbertflag', hflag, 'backend', cfg.backend);
   dat(datlabel,:) = tmpdat;
 end
 
@@ -393,18 +395,18 @@ if any(strcmp({cfg.polyremoval cfg.detrend cfg.demean}, 'yes'))
   nsamples  = size(dat,2);
   begsample = 1        + begpadding;
   endsample = nsamples - endpadding;
-  dat       = ft_preproc_polyremoval(dat, polyorder, begsample, endsample); % this will also demean and detrend
+  dat       = ft_preproc_polyremoval(dat, polyorder, 'begsample', begsample, 'endsample', endsample, 'backend', cfg.backend); % this will also demean and detrend
   datdiff   = datorig - dat;
 end
 
-if strcmp(cfg.medianfilter, 'yes'), dat = ft_preproc_medianfilter(dat, cfg.medianfiltord); end
-if strcmp(cfg.lpfilter, 'yes'),     dat = ft_preproc_lowpassfilter(dat, fsample, cfg.lpfreq, cfg.lpfiltord, cfg.lpfilttype, cfg.lpfiltdir, cfg.lpinstabilityfix, cfg.lpfiltdf, cfg.lpfiltwintype, cfg.lpfiltdev, cfg.plotfiltresp, cfg.usefftfilt); end
-if strcmp(cfg.hpfilter, 'yes'),     dat = ft_preproc_highpassfilter(dat, fsample, cfg.hpfreq, cfg.hpfiltord, cfg.hpfilttype, cfg.hpfiltdir, cfg.hpinstabilityfix, cfg.hpfiltdf, cfg.hpfiltwintype, cfg.hpfiltdev, cfg.plotfiltresp, cfg.usefftfilt); end
-if strcmp(cfg.bpfilter, 'yes'),     dat = ft_preproc_bandpassfilter(dat, fsample, cfg.bpfreq, cfg.bpfiltord, cfg.bpfilttype, cfg.bpfiltdir, cfg.bpinstabilityfix, cfg.bpfiltdf, cfg.bpfiltwintype, cfg.bpfiltdev, cfg.plotfiltresp, cfg.usefftfilt); end
+if strcmp(cfg.medianfilter, 'yes'), dat = ft_preproc_medianfilter(dat, cfg.medianfiltord, 'backend', cfg.backend); end
+if strcmp(cfg.lpfilter, 'yes'),     dat = ft_preproc_lowpassfilter(dat, fsample, cfg.lpfreq, 'order', cfg.lpfiltord, 'type', cfg.lpfilttype, 'dir', cfg.lpfiltdir, 'instabilityfix', cfg.lpinstabilityfix, 'df', cfg.lpfiltdf, 'wintype', cfg.lpfiltwintype, 'dev', cfg.lpfiltdev, 'plotfiltresp', cfg.plotfiltresp, 'usefftfilt', cfg.usefftfilt, 'backend', cfg.backend); end
+if strcmp(cfg.hpfilter, 'yes'),     dat = ft_preproc_highpassfilter(dat, fsample, cfg.hpfreq, 'order', cfg.hpfiltord, 'type', cfg.hpfilttype, 'dir', cfg.hpfiltdir, 'instabilityfix', cfg.hpinstabilityfix, 'df', cfg.hpfiltdf, 'wintype', cfg.hpfiltwintype, 'dev', cfg.hpfiltdev, 'plotfiltresp', cfg.plotfiltresp, 'usefftfilt', cfg.usefftfilt, 'backend', cfg.backend); end
+if strcmp(cfg.bpfilter, 'yes'),     dat = ft_preproc_bandpassfilter(dat, fsample, cfg.bpfreq, 'order', cfg.bpfiltord, 'type', cfg.bpfilttype, 'dir', cfg.bpfiltdir, 'instabilityfix', cfg.bpinstabilityfix, 'df', cfg.bpfiltdf, 'wintype', cfg.bpfiltwintype, 'dev', cfg.bpfiltdev, 'plotfiltresp', cfg.plotfiltresp, 'usefftfilt', cfg.usefftfilt, 'backend', cfg.backend); end
 if strcmp(cfg.bsfilter, 'yes')
   for i=1:size(cfg.bsfreq,1)
     % apply a bandstop filter for each of the specified bands, i.e. cfg.bsfreq should be Nx2
-    dat = ft_preproc_bandstopfilter(dat, fsample, cfg.bsfreq(i,:), cfg.bsfiltord, cfg.bsfilttype, cfg.bsfiltdir, cfg.bsinstabilityfix, cfg.bsfiltdf, cfg.bsfiltwintype, cfg.bsfiltdev, cfg.plotfiltresp, cfg.usefftfilt);
+    dat = ft_preproc_bandstopfilter(dat, fsample, cfg.bsfreq(i,:), 'order', cfg.bsfiltord, 'type', cfg.bsfilttype, 'dir', cfg.bsfiltdir, 'instabilityfix', cfg.bsinstabilityfix, 'df', cfg.bsfiltdf, 'wintype', cfg.bsfiltwintype, 'dev', cfg.bsfiltdev, 'plotfiltresp', cfg.plotfiltresp, 'usefftfilt', cfg.usefftfilt, 'backend', cfg.backend);
   end
 end
 if strcmp(cfg.polyremoval, 'yes')
@@ -412,14 +414,14 @@ if strcmp(cfg.polyremoval, 'yes')
   nsamples  = size(dat,2);
   begsample = 1        + begpadding;
   endsample = nsamples - endpadding;
-  dat = ft_preproc_polyremoval(dat, cfg.polyorder, begsample, endsample);
+  dat = ft_preproc_polyremoval(dat, cfg.polyorder, 'begsample', begsample, 'endsample', endsample, 'backend', cfg.backend);
 end
 if strcmp(cfg.detrend, 'yes')
   % the begin and endsample of the detrend period correspond to the complete data minus padding
   nsamples  = size(dat,2);
   begsample = 1        + begpadding;
   endsample = nsamples - endpadding;
-  dat = ft_preproc_detrend(dat, begsample, endsample);
+  dat = ft_preproc_detrend(dat, 'begsample', begsample, 'endsample', endsample, 'backend', cfg.backend);
 end
 if strcmp(cfg.demean, 'yes')
   if ischar(cfg.baselinewindow) && strcmp(cfg.baselinewindow, 'all')
@@ -427,7 +429,7 @@ if strcmp(cfg.demean, 'yes')
     nsamples  = size(dat,2);
     begsample = 1        + begpadding;
     endsample = nsamples - endpadding;
-    dat       = ft_preproc_baselinecorrect(dat, begsample, endsample);
+    dat       = ft_preproc_baselinecorrect(dat, 'begsample', begsample, 'endsample', endsample, 'backend', cfg.backend);
   else
     % determine the begin and endsample of the baseline period and baseline correct for it
     begsample = nearest(time, cfg.baselinewindow(1));
@@ -440,7 +442,7 @@ if strcmp(cfg.demean, 'yes')
       if begsample==endsample
         ft_warning('requested baselinewindow just has a single sample in the time axis')
       end
-      dat = ft_preproc_baselinecorrect(dat, begsample, endsample);
+      dat = ft_preproc_baselinecorrect(dat, 'begsample', begsample, 'endsample', endsample, 'backend', cfg.backend);
     end
   end
 end
@@ -459,17 +461,17 @@ if strcmp(cfg.dftfilter, 'yes')
   if isfield(cfg, 'dftneighbourwidth')
     optarg = cat(2, optarg, {'dftneighbourwidth', cfg.dftneighbourwidth});
   end
-  dat     = ft_preproc_dftfilter(dat, fsample, cfg.dftfreq, optarg{:});
+  dat     = ft_preproc_dftfilter(dat, fsample, cfg.dftfreq, optarg{:}, 'backend', cfg.backend);
   if strcmp(cfg.dftinvert, 'yes')
     dat = datorig - dat;
   end
 end
 if ~strcmp(cfg.hilbert, 'no')
   % if cfg.hilbert is not 'no', it can be yes/abs/complex/real etc
-  dat = ft_preproc_hilbert(dat, cfg.hilbert);
+  dat = ft_preproc_hilbert(dat, 'option', cfg.hilbert, 'backend', cfg.backend);
 end
 if strcmp(cfg.rectify, 'yes')
-  dat = ft_preproc_rectify(dat);
+  dat = ft_preproc_rectify(dat, 'backend', cfg.backend);
 end
 if isnumeric(cfg.boxcar)
   numsmp = round(cfg.boxcar*fsample);
@@ -479,7 +481,7 @@ if isnumeric(cfg.boxcar)
   end
   % kernel = ones(1,numsmp) ./ numsmp;
   % dat    = convn(dat, kernel, 'same');
-  dat = ft_preproc_smooth(dat, numsmp); % better edge behavior
+  dat = ft_preproc_smooth(dat, numsmp, 'backend', cfg.backend); % better edge behavior
 end
 if isnumeric(cfg.conv)
   kernel = (cfg.conv(:)'./sum(cfg.conv));
@@ -489,14 +491,14 @@ if isnumeric(cfg.conv)
   dat = convn(dat, kernel, 'same');
 end
 if strcmp(cfg.derivative, 'yes')
-  dat = ft_preproc_derivative(dat, 1);
+  dat = ft_preproc_derivative(dat, 'order', 1, 'backend', cfg.backend);
 end
 if strcmp(cfg.absdiff, 'yes')
   % this implements abs(diff(data), which is required for jump detection
   dat = abs([diff(dat, 1, 2) zeros(size(dat,1),1)]);
 end
 if strcmp(cfg.standardize, 'yes')
-  dat = ft_preproc_standardize(dat, 1, size(dat,2));
+  dat = ft_preproc_standardize(dat, 'begsample', 1, 'endsample', size(dat,2), 'backend', cfg.backend);
 end
 if ~isempty(cfg.subspace)
   dat = ft_preproc_subspace(dat, cfg.subspace);
@@ -526,8 +528,8 @@ if strcmp(cfg.resample, 'yes')
   if ~isfield(cfg, 'resamplemethod')
     cfg.resamplemethod = 'resample';
   end
-  [dat               ] = ft_preproc_resample(dat,  fsample, cfg.resamplefs, cfg.resamplemethod);
-  [time, dum, fsample] = ft_preproc_resample(time, fsample, cfg.resamplefs, cfg.resamplemethod);
+  [dat               ] = ft_preproc_resample(dat,  fsample, cfg.resamplefs, cfg.resamplemethod, 'backend', cfg.backend);
+  [time, dum, fsample] = ft_preproc_resample(time, fsample, cfg.resamplefs, cfg.resamplemethod, 'backend', cfg.backend);
 end
 if ~isempty(cfg.precision)
   % convert the data to another numeric precision, i.e. double, single or int32
@@ -538,8 +540,8 @@ end
 % remove the filter padding and do the preprocessing on the remaining trial data
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 if begpadding~=0 || endpadding~=0
-  dat = ft_preproc_padding(dat, 'remove', begpadding, endpadding);
+  dat = ft_preproc_padding(dat, 'remove', begpadding, 'postpadlength', endpadding, 'backend', cfg.backend);
   if strcmp(cfg.demean, 'yes') || nargout>2
-    time = ft_preproc_padding(time, 'remove', begpadding, endpadding);
+    time = ft_preproc_padding(time, 'remove', begpadding, 'postpadlength', endpadding, 'backend', cfg.backend);
   end
 end
