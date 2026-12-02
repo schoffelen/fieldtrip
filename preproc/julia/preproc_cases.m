@@ -83,6 +83,9 @@ switch fname
     error('no test cases defined for %s', fname);
 end
 c = [c, shapecases(fname)];
+if ~contains(fname, 'online')
+  c = [c, edgecases(fname)];
+end
 out = [c{:}];
 
 % the labels should be unique within a function
@@ -144,6 +147,185 @@ for i=1:size(shapes,1)
       case 'ft_preproc_resample',  c{end+1} = mk(l, fname, {dat, 1000, 250, 'resample'}, 3);
     end
   end
+end
+
+%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
+function [args, nout] = basicargs(fname, dat)
+% a basic call of each function, used for the edge cases in the data
+n = size(dat, 2);
+switch fname
+  case 'ft_preproc_rectify',         args = {dat};                                 nout = 1;
+  case 'ft_preproc_derivative',      args = {dat, 1};                              nout = 1;
+  case 'ft_preproc_detrend',         args = {dat, 1, n};                           nout = 3;
+  case 'ft_preproc_baselinecorrect', args = {dat, 1, n};                           nout = 2;
+  case 'ft_preproc_polyremoval',     args = {dat, 2, 1, n, true};                  nout = 3;
+  case 'ft_preproc_standardize',     args = {dat, 1, n, []};                       nout = 2;
+  case 'ft_preproc_rereference',     args = {dat, 1:size(dat,1), 'avg', false};    nout = 2;
+  case 'ft_preproc_medianfilter',    args = {dat, 3};                              nout = 1;
+  case 'ft_preproc_slidingrange',    args = {dat, 3, false};                       nout = 1;
+  case 'ft_preproc_smooth',          args = {dat, 3};                              nout = 1;
+  case 'ft_preproc_padding',         args = {dat, 'mean', 2};                      nout = 1;
+  case 'ft_preproc_hilbert',         args = {dat, 'abs', [], []};                  nout = 1;
+  case 'ft_preproc_denoise',         args = {dat, edgeref(dat), false};            nout = 2;
+  case 'ft_preproc_dftfilter',       args = {dat, 1000, 50};                       nout = 1;
+  case 'ft_preproc_resample',        args = {dat, 1000, 250, 'resample'};          nout = 3;
+  otherwise
+    % the filters, a Butterworth filter (IIR) and a windowed sinc filter (FIR)
+    args = {dat, 1000, filterfreq(fname), 2, 'but', 'twopass', [], [], [], [], [], []};
+    nout = 3;
+end
+
+function ref = edgeref(dat)
+% reference data for denoise, with the same number of samples as the data
+ref = rnd(21, 2, size(dat, 2), 0);
+if isa(dat, 'single')
+  ref = single(ref);
+end
+
+function F = filterfreq(fname)
+switch fname
+  case 'ft_preproc_lowpassfilter',  F = 35;
+  case 'ft_preproc_highpassfilter', F = 1;
+  case 'ft_preproc_bandpassfilter', F = [1 35];
+  case 'ft_preproc_bandstopfilter', F = [48 52];
+  otherwise,                        F = [];
+end
+
+function c = edgecases(fname)
+% Edge cases in the data and in the option values, all with labels starting with
+% 'edge_'. As for all cases, the expected result is that of the MATLAB implementation,
+% including whether it gives an error.
+c   = {};
+dat = rnd(31, 3, 1000, 1);
+isfilter = ~isempty(filterfreq(fname));
+
+% the type of the data
+variants = {
+  'edge_single',   single(dat)
+  'edge_int16',    int16(round(100*dat))
+  'edge_int32',    int32(round(100*dat))
+  'edge_logical',  dat>1
+  'edge_complex',  complex(dat, rnd(32, 3, 1000, 0))
+  };
+% the size of the data
+variants(end+1,:) = {'edge_nochan',     zeros(0, 1000)};
+variants(end+1,:) = {'edge_nosample',   zeros(3, 0)};
+variants(end+1,:) = {'edge_1chan',      dat(1,:)};
+variants(end+1,:) = {'edge_2sample',    dat(:,1:2)};
+variants(end+1,:) = {'edge_10sample',   dat(:,1:10)};
+% the values of the data
+tmp = dat; tmp(2,:) = nan;          variants(end+1,:) = {'edge_nan_channel', tmp};
+tmp = dat; tmp(2,1:5) = nan;        variants(end+1,:) = {'edge_nan_start',   tmp};
+tmp = dat; tmp(2,end-4:end) = nan;  variants(end+1,:) = {'edge_nan_end',     tmp};
+tmp = dat; tmp(2,500) = nan;        variants(end+1,:) = {'edge_nan_single',  tmp};
+tmp = dat; tmp(:) = nan;            variants(end+1,:) = {'edge_nan_all',     tmp};
+tmp = dat; tmp(2,500) = inf;        variants(end+1,:) = {'edge_inf',         tmp};
+variants(end+1,:) = {'edge_constant', ones(3, 1000)};
+variants(end+1,:) = {'edge_zeros',    zeros(3, 1000)};
+variants(end+1,:) = {'edge_large',    1e12*dat};
+variants(end+1,:) = {'edge_small',    1e-12*dat};
+for i=1:size(variants, 1)
+  [args, nout] = basicargs(fname, variants{i,2});
+  c{end+1} = mk(variants{i,1}, fname, args, nout); %#ok<AGROW>
+  if isfilter
+    % the same for the windowed sinc filter
+    args = {variants{i,2}, 1000, filterfreq(fname), [], 'firws', 'onepass-zerophase', [], [], [], [], [], []};
+    c{end+1} = mk([variants{i,1} '_firws'], fname, args, nout); %#ok<AGROW>
+  end
+end
+
+% long data, for the functions where the implementation may depend on the length
+long = rnd(33, 1, 100000, 1);
+switch fname
+  case {'ft_preproc_rectify', 'ft_preproc_derivative', 'ft_preproc_baselinecorrect', 'ft_preproc_rereference', 'ft_preproc_padding'}
+    % these do not depend on the length
+  otherwise
+    [args, nout] = basicargs(fname, long);
+    c{end+1} = mk('edge_long', fname, args, nout);
+end
+
+% unusual values of the options
+F  = filterfreq(fname);
+fo = {[], [], [], [], [], []}; % the remaining options of the filters
+switch fname
+  case 'ft_preproc_derivative'
+    c{end+1} = mk('edge_opt_order0',      fname, {dat, 0}, 1);
+    c{end+1} = mk('edge_opt_order3',      fname, {dat, 3}, 1);
+    c{end+1} = mk('edge_opt_order2000',   fname, {dat, 2000}, 1);
+  case 'ft_preproc_polyremoval'
+    c{end+1} = mk('edge_opt_order0',      fname, {dat, 0, 1, 1000, true}, 3);
+    c{end+1} = mk('edge_opt_order10',     fname, {dat, 10, 1, 1000, true}, 3);
+    c{end+1} = mk('edge_opt_begisend',    fname, {dat, 1, 500, 500, true}, 3);
+    c{end+1} = mk('edge_opt_begafterend', fname, {dat, 1, 600, 500, true}, 3);
+    c{end+1} = mk('edge_opt_endtoolarge', fname, {dat, 1, 1, 2000, true}, 3);
+  case 'ft_preproc_detrend'
+    c{end+1} = mk('edge_opt_begisend',    fname, {dat, 500, 500}, 3);
+    c{end+1} = mk('edge_opt_begafterend', fname, {dat, 600, 500}, 3);
+  case 'ft_preproc_baselinecorrect'
+    c{end+1} = mk('edge_opt_begisend',    fname, {dat, 500, 500}, 2);
+    c{end+1} = mk('edge_opt_begafterend', fname, {dat, 600, 500}, 2);
+    c{end+1} = mk('edge_opt_endtoolarge', fname, {dat, 1, 2000}, 2);
+  case 'ft_preproc_standardize'
+    c{end+1} = mk('edge_opt_begisend',    fname, {dat, 500, 500, []}, 2);
+    c{end+1} = mk('edge_opt_begafterend', fname, {dat, 600, 500, []}, 2);
+  case 'ft_preproc_rereference'
+    c{end+1} = mk('edge_opt_refall',      fname, {dat, 'all', 'avg', false}, 2);
+    c{end+1} = mk('edge_opt_refempty',    fname, {dat, [], 'avg', false}, 2);
+    c{end+1} = mk('edge_opt_reftoolarge', fname, {dat, 1:5, 'avg', false}, 2);
+    c{end+1} = mk('edge_opt_methodfoo',   fname, {dat, 1:3, 'foo', false}, 2);
+    c{end+1} = mk('edge_opt_restnolf',    fname, {dat, 1:3, 'rest', false}, 2);
+  case 'ft_preproc_medianfilter'
+    c{end+1} = mk('edge_opt_order0',      fname, {dat, 0}, 1);
+    c{end+1} = mk('edge_opt_order2000',   fname, {dat, 2000}, 1);
+  case 'ft_preproc_slidingrange'
+    c{end+1} = mk('edge_opt_width2',      fname, {dat, 2, false}, 1);
+    c{end+1} = mk('edge_opt_width2001',   fname, {dat, 2001, false}, 1);
+    c{end+1} = mk('edge_opt_width0',      fname, {dat, 0, false}, 1);
+  case 'ft_preproc_smooth'
+    c{end+1} = mk('edge_opt_n0',          fname, {dat, 0}, 1);
+    c{end+1} = mk('edge_opt_n2000',       fname, {dat, 2000}, 1);
+  case 'ft_preproc_padding'
+    c{end+1} = mk('edge_opt_pre0',        fname, {dat, 'mean', 0}, 1);
+    c{end+1} = mk('edge_opt_pre0_post5',  fname, {dat, 'zero', 0, 5}, 1);
+    c{end+1} = mk('edge_opt_mirror2000',  fname, {dat, 'mirror', 2000}, 1);
+    c{end+1} = mk('edge_opt_localmean600',fname, {dat, 'localmean', 600}, 1);
+    c{end+1} = mk('edge_opt_remove600',   fname, {dat, 'remove', 600}, 1);
+    c{end+1} = mk('edge_opt_typefoo',     fname, {dat, 'foo', 10}, 1);
+  case 'ft_preproc_hilbert'
+    c{end+1} = mk('edge_opt_optionfoo',   fname, {dat, 'foo', [], []}, 1);
+  case 'ft_preproc_denoise'
+    c{end+1} = mk('edge_opt_refisdat',    fname, {dat, dat, false}, 2);
+    c{end+1} = mk('edge_opt_refnan',      fname, {dat, edgeref(dat)*nan, false}, 2);
+    c{end+1} = mk('edge_opt_reflength',   fname, {dat, rnd(21, 2, 999, 0), false}, 2);
+  case 'ft_preproc_dftfilter'
+    c{end+1} = mk('edge_opt_nyquist',     fname, {dat, 1000, 500}, 1);
+    c{end+1} = mk('edge_opt_abovenyquist',fname, {dat, 1000, 600}, 1);
+    c{end+1} = mk('edge_opt_noninteger',  fname, {dat, 1000, 50.5}, 1);
+    c{end+1} = mk('edge_opt_neighbour_noninteger', fname, {dat, 1000, 50.5, 'dftreplace', 'neighbour'}, 1);
+    c{end+1} = mk('edge_opt_replacefoo',  fname, {dat, 1000, 50, 'dftreplace', 'foo'}, 1);
+  case 'ft_preproc_resample'
+    c{end+1} = mk('edge_opt_resample333.3',   fname, {dat, 1000, 333.3, 'resample'}, 3);
+    c{end+1} = mk('edge_opt_decimate300',     fname, {dat, 1000, 300, 'decimate'}, 3);
+    c{end+1} = mk('edge_opt_decimate1500',    fname, {dat, 1000, 1500, 'decimate'}, 3);
+    c{end+1} = mk('edge_opt_downsample1500',  fname, {dat, 1000, 1500, 'downsample'}, 3);
+    c{end+1} = mk('edge_opt_fft333.3',        fname, {dat, 1000, 333.3, 'fft'}, 3);
+    c{end+1} = mk('edge_opt_fsample678.253',  fname, {dat, 678.253, 250, 'resample'}, 3);
+    c{end+1} = mk('edge_opt_methodfoo',       fname, {dat, 1000, 250, 'foo'}, 3);
+  case {'ft_preproc_lowpassfilter', 'ft_preproc_highpassfilter', 'ft_preproc_bandpassfilter', 'ft_preproc_bandstopfilter'}
+    c{end+1} = mk('edge_opt_freqnyquist',     fname, [{dat, 1000, F*0+500, 2, 'but', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_freqabovenyquist',fname, [{dat, 1000, F*0+600, 2, 'but', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_freqzero',        fname, [{dat, 1000, F*0, 2, 'but', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_freqnegative',    fname, [{dat, 1000, -F, 2, 'but', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_order1',          fname, [{dat, 1000, F, 1, 'but', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_typefoo',         fname, [{dat, 1000, F, 2, 'foo', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_dirfoo',          fname, [{dat, 1000, F, 2, 'but', 'foo'} fo], 3);
+    c{end+1} = mk('edge_opt_firws_short',     fname, [{dat(:,1:100), 1000, F, [], 'firws', 'onepass-zerophase'} fo], 3);
+    c{end+1} = mk('edge_opt_fir_short',       fname, [{dat(:,1:100), 1000, F, [], 'fir', 'twopass'} fo], 3);
+    c{end+1} = mk('edge_opt_fsample678.253',  fname, [{dat, 678.253, F, 2, 'but', 'twopass'} fo], 3);
+    if numel(F)==2
+      c{end+1} = mk('edge_opt_freqreversed',  fname, [{dat, 1000, fliplr(F), 2, 'but', 'twopass'} fo], 3);
+      c{end+1} = mk('edge_opt_freqequal',     fname, [{dat, 1000, F([1 1]), 2, 'but', 'twopass'} fo], 3);
+    end
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%

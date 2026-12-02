@@ -24,6 +24,10 @@ function compare_with_reference(testCase, fname, varargin)
 %            every output of every case, and nothing is checked (default = false). The
 %            relative difference is the maximum absolute difference divided by the
 %            maximum absolute value of the reference. Use it to choose the tolerances.
+%   expecterror  string, if given the selected cases have to give an error that contains
+%            this text, irrespective of the reference; this is used for the documented
+%            cases where the backend deliberately does not support the input
+%            (default = '')
 % An element is accepted if abs(actual-expected) <= abstol + reltol*abs(expected). With
 % both tolerances equal to 0 the output has to be identical to the reference.
 %
@@ -35,6 +39,7 @@ abstol  = 0;
 reltol  = 0;
 report  = false;
 labels  = '';
+expecterror = '';
 assert(mod(numel(varargin), 2)==0, 'the options should be specified as key-value pairs');
 for i=1:2:numel(varargin)
   switch varargin{i}
@@ -44,6 +49,7 @@ for i=1:2:numel(varargin)
     case 'reltol',  reltol  = varargin{i+1};
     case 'report',  report  = varargin{i+1};
     case 'labels',  labels  = varargin{i+1};
+    case 'expecterror', expecterror = varargin{i+1};
     otherwise
       error('unknown option ''%s''', varargin{i});
   end
@@ -76,11 +82,17 @@ if ~isequal({cases.label}, ref.labels)
 end
 
 for i=1:numel(cases)
-  if ~isempty(labels) && isempty(regexp(cases(i).label, labels, 'once'))
+  if ~isempty(labels) && isempty(regexp(cases(i).label, labels, 'once', 'emptymatch'))
     continue
   end
   where = sprintf('%s, case ''%s''', fname, cases(i).label);
   [out, err] = preproc_runcase(cases(i), backend);
+
+  if ~isempty(expecterror)
+    check(testCase, contains(err, expecterror), ...
+      sprintf('%s: expected an error with ''%s'', got ''%s''', where, expecterror, err));
+    continue
+  end
 
   if report
     if ~isempty(err) || ~isempty(ref.errors{i})
