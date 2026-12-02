@@ -72,4 +72,11 @@ addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 % identical to the reference on the system where this was measured; a small tolerance
 % allows for a different order of summation on other processors
-compare_with_reference(testCase, 'ft_preproc_standardize', 'backend', 'julia', 'abstol', 1e-12);
+compare_with_reference(testCase, 'ft_preproc_standardize', 'backend', 'julia', 'abstol', 1e-12, 'labels', '^(?!edge_)');
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_standardize', 'backend', 'julia', 'labels', '^edge_(?!(complex|int16|int32|large|single))', 'abstol', 1e-9);
+compare_with_reference(testCase, 'ft_preproc_standardize', 'backend', 'julia', 'labels', '^edge_large', 'abstol', 0);
+compare_with_reference(testCase, 'ft_preproc_standardize', 'backend', 'julia', 'labels', '^edge_single', 'abstol', 0);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_standardize', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

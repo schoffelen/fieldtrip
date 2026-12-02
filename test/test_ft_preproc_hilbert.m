@@ -70,5 +70,12 @@ end
 p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
-compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^(?!abs_single)', 'abstol', 1e-13, 'reltol', 1e-13);
+compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^(?!(edge_|abs_single))', 'abstol', 1e-13, 'reltol', 1e-13);
 compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^abs_single', 'abstol', 1e-5);
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^edge_(?!(complex|nosample|large|single))', 'abstol', 1e-11);
+compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^edge_large', 'abstol', 1e-1);
+compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^edge_single', 'abstol', 1e-4);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_hilbert', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

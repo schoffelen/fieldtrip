@@ -87,5 +87,12 @@ addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 % double precision: the difference is up to 2e-13, single precision up to 2e-6
 % (MATLAB computes in single precision, Julia in double precision)
-compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'abstol', 1e-12, 'labels', '^(?!single)');
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'abstol', 1e-12, 'labels', '^(?!(edge_|single))');
 compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'abstol', 1e-5, 'labels', '^single');
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'labels', '^edge_(?!(complex|inf$|large|single))', 'abstol', 1e-12);
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'labels', '^edge_large', 'abstol', 1e-2);
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'labels', '^edge_single', 'abstol', 1e-5);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_detrend', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

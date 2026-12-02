@@ -111,3 +111,33 @@ p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 compare_with_reference(testCase, 'ft_preproc_lowpassfilter');
+
+function testReferenceJulia(testCase)
+
+if nargin<1
+  testCase = [];
+end
+hasjulia = any(exist('jl') == [2 3 8]);
+if ~isempty(testCase)
+  assumeTrue(testCase, hasjulia, 'Mex.jl is not installed');
+elseif ~hasjulia
+  return
+end
+p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
+addpath(p);
+cleanup = onCleanup(@() rmpath(p));
+fname = 'ft_preproc_lowpassfilter';
+% Butterworth filters of a higher order are ill-conditioned in transfer-function form: the
+% output is sensitive to rounding in the coefficients, which differ in the last bits from
+% MATLAB. The reduced or split filters of the instabilityfix are close to unstable and their
+% output is numerically meaningless in all implementations, so only the path (error
+% status, number, size and class of the outputs) is compared for them.
+compare_with_reference(testCase, fname, 'backend', 'julia', 'labels', '^(?!(edge_|but_order10_unstable))', 'abstol', 1e-11);
+compare_with_reference(testCase, fname, 'backend', 'julia', 'labels', '^but_order10_unstable', 'abstol', 100);
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_lowpassfilter', 'backend', 'julia', 'labels', '^edge_(?!(complex|nochan|nosample|large|single))', 'abstol', 1e-11);
+compare_with_reference(testCase, 'ft_preproc_lowpassfilter', 'backend', 'julia', 'labels', '^edge_large', 'abstol', 1e-1);
+compare_with_reference(testCase, 'ft_preproc_lowpassfilter', 'backend', 'julia', 'labels', '^edge_single', 'abstol', 1e-14);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_lowpassfilter', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

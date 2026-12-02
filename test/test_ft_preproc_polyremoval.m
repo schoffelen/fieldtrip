@@ -85,8 +85,15 @@ cleanup = onCleanup(@() rmpath(p));
 % Without the flag the difference grows with the order of the polynomial (up to 1.8e-8),
 % because the matrix to be inverted becomes ill-conditioned. With the flag (standardised
 % time axis) it is much better conditioned, and the difference is up to 1.2e-13.
-compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'abstol', 1e-7, 'labels', '^(?!.*_flag$)');
+compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'abstol', 1e-7, 'labels', '^(?!(edge_|.*_flag$))');
 compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'abstol', 1e-12, 'labels', '_flag$');
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'labels', '^edge_(?!(complex|large|single))', 'abstol', 1e-8);
+compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'labels', '^edge_large', 'abstol', 1e-1);
+compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'labels', '^edge_single', 'abstol', 1e-4);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_polyremoval', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 function testFlag(testCase)
@@ -147,15 +154,15 @@ end
 s   = RandStream('mt19937ar', 'Seed', 2);
 dat = randn(s, 4, 500) + 1;
 for order=1:4
-  [dm, bm, xm] = ft_preproc_polyremoval(dat, order, 11, 450, true, 'backend', 'matlab');
-  [dj, bj, xj] = ft_preproc_polyremoval(dat, order, 11, 450, true, 'backend', 'julia');
+  [dm, bm, xm] = ft_preproc_polyremoval(dat, order, 'begsample', 11, 'endsample', 450, 'flag', true, 'backend', 'matlab');
+  [dj, bj, xj] = ft_preproc_polyremoval(dat, order, 'begsample', 11, 'endsample', 450, 'flag', true, 'backend', 'julia');
   assert(max(abs(dm(:)-dj(:)))<1e-10, 'order %d: the data differs between the backends', order);
   assert(max(abs(bm(:)-bj(:)))<1e-10, 'order %d: beta differs between the backends', order);
   assert(max(abs(xm(:)-xj(:)))<1e-10, 'order %d: the basis differs between the backends', order);
 
   % the same with the default of the flag, which is true
-  [dm, bm, xm] = ft_preproc_polyremoval(dat, order, 11, 450, [], 'backend', 'matlab');
-  [dj, bj, xj] = ft_preproc_polyremoval(dat, order, 11, 450, [], 'backend', 'julia');
+  [dm, bm, xm] = ft_preproc_polyremoval(dat, order, 'begsample', 11, 'endsample', 450, 'flag', [], 'backend', 'matlab');
+  [dj, bj, xj] = ft_preproc_polyremoval(dat, order, 'begsample', 11, 'endsample', 450, 'flag', [], 'backend', 'julia');
   assert(max(abs(dm(:)-dj(:)))<1e-10, 'order %d, default flag: the data differs between the backends', order);
   assert(max(abs(bm(:)-bj(:)))<1e-10, 'order %d, default flag: beta differs between the backends', order);
   assert(max(abs(xm(:)-xj(:)))<1e-10, 'order %d, default flag: the basis differs between the backends', order);

@@ -72,4 +72,9 @@ p = fullfile(fileparts(which('ft_preproc_smooth')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
 % identical to the reference: only minima, maxima, a difference and a division
-compare_with_reference(testCase, 'ft_preproc_slidingrange', 'backend', 'julia', 'abstol', 0);
+compare_with_reference(testCase, 'ft_preproc_slidingrange', 'backend', 'julia', 'abstol', 0, 'labels', '^(?!edge_)');
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_slidingrange', 'backend', 'julia', 'labels', '^edge_(?!(complex))', 'abstol', 0);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_slidingrange', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

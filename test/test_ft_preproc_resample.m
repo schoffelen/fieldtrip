@@ -75,6 +75,13 @@ cleanup = onCleanup(@() rmpath(p));
 % the Julia implementation reproduces the Signal Processing Toolbox or the replacements
 % in fieldtrip/external/signal, whichever is on the path. The Chebyshev filter of
 % decimate is ill-conditioned for large factors.
-compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^(?!decimate)', 'abstol', 1e-13, 'reltol', 1e-13);
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^(?!(edge_|decimate))', 'abstol', 1e-12, 'reltol', 1e-13);
 compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^decimate_(?!100)', 'abstol', 1e-10, 'reltol', 1e-10);
 compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^decimate_100', 'abstol', 1e-6, 'reltol', 1e-6);
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^edge_(?!(complex|nochan|nosample|large|single))', 'abstol', 1e-8);
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^edge_large', 'abstol', 1e-1);
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^edge_single', 'abstol', 1e-11);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_resample', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

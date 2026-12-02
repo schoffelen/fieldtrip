@@ -93,5 +93,10 @@ cleanup = onCleanup(@() rmpath(p));
 % zero, edge, mirror, nan and remove only move or fill samples, so they are identical; the
 % mean and localmean pads were identical on the system where this was measured, a small
 % tolerance allows for a different order of summation on other processors
-compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'abstol', 0, 'labels', '^(zero|edge|mirror|nan|remove)');
-compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'abstol', 1e-14, 'labels', '^(mean|localmean)');
+compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'abstol', 0, 'labels', '^(zero|edge|mirror|nan|remove)_pre');
+compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'abstol', 1e-14, 'labels', '^(mean|localmean)_pre');
+% the edge cases; complex data, and the documented differences in the error status (integer
+% and empty data), are excluded
+compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'labels', '^edge_(?!(complex))', 'abstol', 0);
+% complex data is not supported by the Julia implementation; it gives a clear error
+compare_with_reference(testCase, 'ft_preproc_padding', 'backend', 'julia', 'labels', '^edge_complex', 'expecterror', 'complex-valued data is not supported');

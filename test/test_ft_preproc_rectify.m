@@ -60,4 +60,8 @@ end
 p = fullfile(fileparts(which('ft_preproc_rectify')), 'julia');
 addpath(p);
 cleanup = onCleanup(@() rmpath(p));
-compare_with_reference(testCase, 'ft_preproc_rectify', 'backend', 'julia');
+compare_with_reference(testCase, 'ft_preproc_rectify', 'backend', 'julia', 'labels', '^(?!edge_)');
+% the edge cases, including complex data, which the Julia implementation of rectify
+% supports (abs of a complex number differs from MATLAB in the last bit)
+compare_with_reference(testCase, 'ft_preproc_rectify', 'backend', 'julia', 'labels', '^edge_(?!complex)', 'abstol', 0);
+compare_with_reference(testCase, 'ft_preproc_rectify', 'backend', 'julia', 'labels', '^edge_complex', 'abstol', 1e-14);
