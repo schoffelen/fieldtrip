@@ -1,7 +1,7 @@
 function varargout = ft_julia_call(fname, args, options)
 
 % FT_JULIA_CALL calls a function of the Julia package Preproc (in
-% PREPROC/JULIA/FIELDTRIPPREPROC) from MATLAB. It is used by FT_PREPROC_DISPATCH and
+% PREPROC/JULIA/PREPROC) from MATLAB. It is used by FT_PREPROC_DISPATCH and
 % not by the user. The Julia session is embedded in MATLAB with Mex.jl, it is started
 % at the first call and kept alive for the rest of the MATLAB session.
 %
@@ -93,6 +93,17 @@ if ~exist(fullfile(pkgdir, 'Project.toml'), 'file')
   msg = sprintf('the Julia package is not found in %s', pkgdir);
   return
 end
+% Julia (since 1.12) starts an interactive thread by default, which waits for work
+% and crashes MATLAB when it exits (a bus error in the Julia task scheduler, after the
+% memory has been released). Julia is started in this MATLAB process at the first
+% jl.eval below, so here the number of interactive threads is set to 0; the number
+% of default threads is kept if the user has set it.
+nthreads = strtrim(getenv('JULIA_NUM_THREADS'));
+if isempty(nthreads)
+  nthreads = '1';
+end
+nthreads = strtok(nthreads, ',');
+setenv('JULIA_NUM_THREADS', [nthreads ',0']);
 % the Julia code returns an empty string on success, or the error message
 code = [ ...
   'try; ' ...
