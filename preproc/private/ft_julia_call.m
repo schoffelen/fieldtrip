@@ -34,7 +34,7 @@ function varargout = ft_julia_call(fname, args, options)
 
 persistent state
 if isempty(state)
-  state = struct('ok', [], 'msg', '');
+  state = struct('ok', [], 'msg', '', 'nthreads', []);
 end
 
 % only a successful start is remembered, so that a failed start (e.g. because the
@@ -54,6 +54,13 @@ end
 
 if ~state.ok
   error('FieldTrip:preproc:julia', 'Julia is not available: %s', state.msg);
+end
+
+% BLAS in Julia uses as many threads as MATLAB (see julia_start)
+nthreads = maxNumCompThreads;
+if ~isequal(nthreads, state.nthreads)
+  jl.eval(sprintf('Preproc.setthreads(%d)', nthreads));
+  state.nthreads = nthreads;
 end
 
 jname = regexprep(fname, '^ft_preproc_', '');
@@ -93,17 +100,15 @@ if ~exist(fullfile(pkgdir, 'Project.toml'), 'file')
   msg = sprintf('the Julia package is not found in %s', pkgdir);
   return
 end
-% Julia (since 1.12) starts an interactive thread by default, which waits for work
-% and crashes MATLAB when it exits (a bus error in the Julia task scheduler, after the
-% memory has been released). Julia is started in this MATLAB process at the first
-% jl.eval below, so here the number of interactive threads is set to 0; the number
-% of default threads is kept if the user has set it.
-nthreads = strtrim(getenv('JULIA_NUM_THREADS'));
-if isempty(nthreads)
-  nthreads = '1';
-end
-nthreads = strtok(nthreads, ',');
-setenv('JULIA_NUM_THREADS', [nthreads ',0']);
+% Julia is started in this MATLAB process at the first jl.eval below, with one thread
+% and no interactive thread, also if the user has set JULIA_NUM_THREADS (e.g. for Julia
+% outside MATLAB). Mex.jl starts Julia without its signal handlers, which Julia needs for
+% the garbage collector to stop other threads (a safepoint is a memory page that is made
+% unreadable): with more threads MATLAB crashes (bus error) when the garbage collector
+% runs while Julia code runs in parallel. An idle interactive thread (started by default
+% since Julia 1.12) crashes MATLAB at exit in the same way. Multithreading is therefore
+% limited to BLAS, which has its own threads, see Preproc.setthreads.
+setenv('JULIA_NUM_THREADS', '1,0');
 % the Julia code returns an empty string on success, or the error message
 code = [ ...
   'try; ' ...

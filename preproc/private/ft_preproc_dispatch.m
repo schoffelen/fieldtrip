@@ -101,11 +101,30 @@ end
 function variant = signalvariant(fun)
 % 'compat' if the signal processing function is the replacement in
 % fieldtrip/external/signal, 'matlab' if it is that of the Signal Processing Toolbox
-if contains(which(fun), fullfile('external', 'signal'))
-  variant = 'compat';
-else
-  variant = 'matlab';
+%
+% WHICH takes a few ms, which is called for up to four functions at every call of a
+% filter, so the result is remembered. FT_DEFAULTS adds or removes external/signal on
+% the path according to ft_default.toolbox.signal, so the remembered results are
+% discarded when that changes; after changing the path otherwise, use
+%   clear ft_preproc_dispatch
+global ft_default
+persistent cache cachekey
+key = '';
+if isfield(ft_default, 'toolbox') && isfield(ft_default.toolbox, 'signal')
+  key = ft_default.toolbox.signal;
 end
+if isempty(cache) || ~isequal(cachekey, key)
+  cache    = struct();
+  cachekey = key;
+end
+if ~isfield(cache, fun)
+  if contains(which(fun), fullfile('external', 'signal'))
+    cache.(fun) = 'compat';
+  else
+    cache.(fun) = 'matlab';
+  end
+end
+variant = cache.(fun);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 function fun = matlabhandle(fname)
