@@ -549,7 +549,7 @@ end
 @testset "complex data" begin
     zc = complex.(randn(2, 100), randn(2, 100))
     for (f, args) in ((derivative, ()), (polyremoval, (1,)), (detrend, ()), (baselinecorrect, ()),
-                      (standardize, ()), (rereference, ()), (padding, ("zero", 2)), (medfilt1, (3,)),
+                      (standardize, ()), (rereference, ()), (medfilt1, (3,)),
                       (medianfilter, (3,)), (slidingrange, (3,)), (smooth, (3,)), (hilbert, ()),
                       (denoise, (randn(1, 100),)), (dftfilter, (1000,)), (resample, (1000, 500, "resample")),
                       (lowpassfilter, (1000, 35)), (highpassfilter, (1000, 1)), (bandpassfilter, (1000, [1, 35])),
@@ -559,6 +559,13 @@ end
     end
     @test_throws ArgumentError denoise(randn(2, 100), complex.(randn(1, 100), 1.0))
     @test rectify(zc) == abs.(zc)
+    # padding accepts complex data
+    @test padding(zc, "remove", 2) == zc[:, 3:end-2]
+    @test padding(zc, "zero", 2) == hcat(zeros(2, 2), zc, zeros(2, 2))
+    @test padding(ComplexF32.(zc), "mirror", 3) isa Matrix{ComplexF32}
+    @test all(isnan, padding(zc, "nan", 1)[:, 1])
+    @test padding(zc, "mean", 1)[:, 1] ≈ sum(zc, dims=2) ./ 100
+    @test padding(1.0 + 2im, "edge", 1) == fill(1.0 + 2im, 1, 3)
 end
 
 @testset "stress test findings" begin
@@ -575,4 +582,36 @@ end
     r = rereference(xi; method="median")
     @test r[2] == Int16[2 -3 32767] && eltype(r[1]) == Int16
     @test r[1] == Int16[-1 -1 0; 0 2 -1]
+end
+
+# the loops that are split over threads (outside MATLAB, see threads.jl) compute every
+# element as with one thread, so the result is identical; with one Julia thread (the
+# default of `julia`) this only tests the serial path, run with `julia -t 4` for the
+# parallel one
+@testset "threads" begin
+    nt = Threads.nthreads(:default)
+    @test Preproc.setthreads(nt + 1) == nt
+    @test Preproc.setthreads(0) == 1
+    x = randn(13, 20000)                     # enough work to be split
+    fs = [() -> lowpassfilter(x, 1000, 40),
+          () -> lowpassfilter(x, 1000, 40; dir = "onepass"),
+          () -> bandpassfilter(x, 1000, [1, 40]; type = "fir"),
+          () -> bandpassfilter(x, 1000, [1, 40]; type = "firws"),
+          () -> lowpassfilter(x, 1000, 40; type = "firws", dir = "onepass"),
+          () -> smooth(x, 51),
+          () -> resample(x, 1000, 300, "resample"),
+          () -> resample(x, 300, 1000, "resample"),
+          () -> hilbert(x; option = "complex")]
+    for f in fs
+        Preproc.setthreads(1);  a = f()
+        Preproc.setthreads(nt); b = f()
+        @test isequal(a, b)
+    end
+    # an error in a task is rethrown as is
+    if nt > 1
+        @test_throws ArgumentError Preproc._parallel_ranges(nt, Preproc._MINWORK) do r
+            1 in r && throw(ArgumentError("in the first range"))
+        end
+    end
+    Preproc.setthreads(1)
 end

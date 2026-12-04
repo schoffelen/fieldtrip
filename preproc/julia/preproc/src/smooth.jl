@@ -35,14 +35,22 @@ function _smooth(dat, krn::Vector{Float64})
     nchan, N = size(d)
     off = n ÷ 2                       # convn(x, krn, 'same') starts at index floor(n/2)+1
     out = zeros(T, nchan, N)
-    for c in 1:nchan, i in 1:N
-        acc = zero(T)
-        for j in 1:n
-            m = i + off - j + 1       # index in x of the sample that is multiplied by krn[j]
-            (m < 1 || m > N) && continue
-            acc += k[j] * d[c, m]
+    # out[c, i] is the sum over j of krn[j] * d[c, i+off-j+1], added in the order of j;
+    # the channels are in the inner loop, since a column of the data is contiguous in
+    # memory, which gives the same result as looping over the channels outside
+    # the samples are split over the threads
+    _parallel_ranges(N, n * nchan * N) do r
+        @inbounds for i in r
+            jlo = max(1, i + off + 1 - N)  # the samples m = i+off-j+1 must be in 1:N
+            jhi = min(n, i + off)
+            for j in jlo:jhi
+                m  = i + off - j + 1
+                kj = k[j]
+                @simd for c in 1:nchan
+                    out[c, i] += kj * d[c, m]
+                end
+            end
         end
-        out[c, i] = acc
     end
     return padding(out, "remove", pad)
 end

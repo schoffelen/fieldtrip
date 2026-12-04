@@ -1,16 +1,19 @@
 """
-    padding(dat, padtype, prepadlength; postpadlength=prepadlength)
+    padding(dat::Union{DataIn,Complex,AbstractVecOrMat{<:Complex}}, padtype::AbstractString, prepadlength::Real; postpadlength=prepadlength)
 
 Add or remove samples at the start and end of the data (channels by samples). `padtype` is
 `"zero"`, `"mean"`, `"localmean"`, `"edge"`, `"mirror"`, `"nan"` or `"remove"`. Port of
 `ft_preproc_padding`; the local mean uses at most half of the data for each edge.
+
+Unlike the other functions, `padding` also accepts complex data, since `ft_preprocessing`
+removes the padding after the Hilbert transform, which can return complex data.
 """
-function padding(dat::DataIn, padtype::AbstractString, prepadlength::Real; postpadlength=prepadlength)
+function padding(dat::Union{DataIn,Complex,AbstractVecOrMat{<:Complex}}, padtype::AbstractString, prepadlength::Real; postpadlength=prepadlength)
     dat = _mat(dat)
     pre  = _int(prepadlength, "prepadlength")
     post = _int(_scalar(_default(postpadlength, prepadlength)), "postpadlength")
     Tin  = eltype(dat)
-    T    = _floattype(dat)
+    T    = Tin <: Complex ? Complex{_floattype(real(dat))} : _floattype(dat)
     d    = Matrix{T}(dat)
     (pre == 0 && post == 0) && return Matrix(dat)
     (pre < 0 || post < 0) && throw(ArgumentError("the padding length should not be negative"))
@@ -50,5 +53,6 @@ function padding(dat::DataIn, padtype::AbstractString, prepadlength::Real; postp
     # "remove" and "mirror", which only index the data
     Tin == Bool && padtype in ("remove", "mirror") && return Matrix{Bool}(res .!= 0)
     Tin == Bool && return Matrix{Float64}(res)
+    Tin <: Complex && return res
     return Tin <: AbstractFloat ? res : _restore(Tin, Matrix{Float64}(res))
 end

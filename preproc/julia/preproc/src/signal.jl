@@ -156,15 +156,17 @@ function _filter(b::AbstractVector{Float64}, a::AbstractVector{Float64},
     # the input only affect length(b) output samples (0*NaN in the feedback would
     # propagate them to the end); an a padded with zeros still has the feedback
     fir = length(a) == 1
-    for i in eachindex(x)
+    # each z[k] reads z[k+1] before that is updated, so the updates can be vectorised
+    # (@simd) without changing the operations for each element, i.e. the result
+    @inbounds for i in eachindex(x)
         xi = x[i]
         yi = bb[1] * xi + z[1]
         if fir
-            for k in 1:n-1
+            @simd for k in 1:n-1
                 z[k] = bb[k+1] * xi + z[k+1]
             end
         else
-            for k in 1:n-1
+            @simd for k in 1:n-1
                 z[k] = bb[k+1] * xi + z[k+1] - aa[k+1] * yi
             end
         end
@@ -177,10 +179,20 @@ end
 # initial conditions for a step response. The toolbox and external/signal compute the
 # initial conditions in a different way.
 function _filtfilt(b::Vector{Float64}, a::Vector{Float64}, x::AbstractVector{Float64}, variant::AbstractString)
+    bb, aa, zi, nedge = _filtfilt_setup(b, a, length(x), variant)
+    v = vcat(2 * x[1] .- x[nedge+1:-1:2], x, 2 * x[end] .- x[end-1:-1:end-nedge])
+    v = _filter(bb, aa, v, zi .* v[1])
+    v = reverse(v)
+    v = _filter(bb, aa, v, zi .* v[1])
+    return v[end-nedge:-1:nedge+1]
+end
+
+# the coefficients, initial conditions and the number of samples at each edge for
+# filtfilt of data with lx samples
+function _filtfilt_setup(b::Vector{Float64}, a::Vector{Float64}, lx::Int, variant::AbstractString)
     n  = max(length(b), length(a))
     bb = zeros(n); bb[1:length(b)] .= b
     aa = zeros(n); aa[1:length(a)] .= a
-    lx = length(x)
     if variant == "compat"
         nedge = min(3 * (n - 1), lx - 1)
         kdc = sum(bb) / sum(aa)
@@ -201,11 +213,63 @@ function _filtfilt(b::Vector{Float64}, a::Vector{Float64}, x::AbstractVector{Flo
         end
         bb, aa = B, A
     end
-    v = vcat(2 * x[1] .- x[nedge+1:-1:2], x, 2 * x[end] .- x[end-1:-1:end-nedge])
-    v = _filter(bb, aa, v, zi .* v[1])
-    v = reverse(v)
-    v = _filter(bb, aa, v, zi .* v[1])
-    return v[end-nedge:-1:nedge+1]
+    return bb, aa, zi, nedge
+end
+
+# filter(b, a, x, zi) along the rows of x (channels by samples), with the initial
+# conditions zi (channels by max(length(b),length(a))-1), for all channels together:
+# for each sample the state of all channels is updated in a loop over the channels,
+# which can be vectorised. For each channel the operations are those of _filter, so
+# the result is the same. This is faster for filters with few coefficients (IIR),
+# where _filter is limited by the dependence of each sample on the previous one.
+function _filter_multi(b::AbstractVector{Float64}, a::AbstractVector{Float64},
+                       x::AbstractMatrix{Float64}, zi::AbstractMatrix{Float64})
+    n  = max(length(b), length(a))
+    bb = zeros(n); bb[1:length(b)] .= b
+    aa = zeros(n); aa[1:length(a)] .= a
+    if aa[1] != 1
+        bb ./= aa[1]
+        aa ./= aa[1]
+    end
+    nchan, N = size(x)
+    z = zeros(nchan, n)
+    z[:, 1:n-1] .= zi
+    y  = similar(x, Float64)
+    yi = zeros(nchan)
+    fir = length(a) == 1
+    b1  = bb[1]
+    @inbounds for i in 1:N
+        @simd for c in 1:nchan
+            yi[c] = b1 * x[c, i] + z[c, 1]
+        end
+        for k in 1:n-1
+            bk = bb[k+1]
+            ak = aa[k+1]
+            if fir
+                @simd for c in 1:nchan
+                    z[c, k] = bk * x[c, i] + z[c, k+1]
+                end
+            else
+                @simd for c in 1:nchan
+                    z[c, k] = bk * x[c, i] + z[c, k+1] - ak * yi[c]
+                end
+            end
+        end
+        @simd for c in 1:nchan
+            y[c, i] = yi[c]
+        end
+    end
+    return y
+end
+
+# filtfilt along the rows of x for all channels together, see _filter_multi
+function _filtfilt_multi(b::Vector{Float64}, a::Vector{Float64}, x::AbstractMatrix{Float64}, variant::AbstractString)
+    bb, aa, zi, nedge = _filtfilt_setup(b, a, size(x, 2), variant)
+    v = hcat(2 .* x[:, 1] .- x[:, nedge+1:-1:2], x, 2 .* x[:, end] .- x[:, end-1:-1:end-nedge])
+    v = _filter_multi(bb, aa, v, v[:, 1] .* transpose(zi))
+    v = v[:, end:-1:1]
+    v = _filter_multi(bb, aa, v, v[:, 1] .* transpose(zi))
+    return v[:, end-nedge:-1:nedge+1]
 end
 
 # y = decimate(x, r) with the default Chebyshev type I filter of order 8
@@ -243,6 +307,9 @@ function _analytic(x::AbstractMatrix{<:AbstractFloat})
     dim = size(x, 2) == 1 ? 1 : 2
     n = size(x, dim)
     n == 0 && return complex(float.(x))
+    if dim == 2 && all(isfinite, x)
+        return _analytic_rows(x)
+    end
     X = _fft_real(x, dim)
     h = zeros(eltype(real(X)), n)
     if iseven(n)
@@ -253,6 +320,29 @@ function _analytic(x::AbstractMatrix{<:AbstractFloat})
         h[2:(n+1)÷2] .= 2
     end
     return dim == 2 ? ifft(X .* h', 2) : ifft(X .* h, 1)
+end
+
+# The analytic signal along the rows of finite data, as _analytic, but faster: the
+# transforms are along the columns of the transposed data (contiguous in memory), and
+# the one-sided spectrum is constructed directly (the factors 1 and 2 are exact, the
+# second half is zero, which is X .* 0 for finite X up to the sign of the zeros).
+function _analytic_rows(x::AbstractMatrix{T}) where {T<:AbstractFloat}
+    n  = size(x, 2)
+    xt = _transpose(x)                      # samples by channels
+    R  = rfft(xt, 1)                        # n÷2+1 by channels
+    Z  = zeros(Complex{T}, n, size(x, 1))
+    half = iseven(n) ? n ÷ 2 : (n + 1) ÷ 2  # the last index with the factor 2
+    @inbounds for c in axes(Z, 2)
+        Z[1, c] = R[1, c]
+        for k in 2:half
+            Z[k, c] = 2 * R[k, c]
+        end
+        if iseven(n)
+            Z[n ÷ 2 + 1, c] = R[n ÷ 2 + 1, c]
+        end
+    end
+    ifft!(Z, 1)
+    return _transpose(Z)
 end
 
 # unwrap(p, [], 2) for a real matrix: the phase along the rows, where the non-finite

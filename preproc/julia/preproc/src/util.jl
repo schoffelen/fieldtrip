@@ -46,6 +46,7 @@ _nocomplex(fname::AbstractString) =
     throw(ArgumentError("complex-valued data is not supported by the Julia implementation of $fname"))
 
 _mat(x::Real) = fill(x, 1, 1)
+_mat(x::Complex) = fill(x, 1, 1)
 _mat(x::AbstractVector) = reshape(x, :, 1)
 _mat(x::AbstractMatrix) = x
 
@@ -95,3 +96,17 @@ _scalar(x::AbstractArray{<:Real}) = length(x) == 1 ? x[1] : throw(ArgumentError(
 # a vector option, which arrives from MATLAB as a number, a Vector or a 1xN Matrix
 _vector(x::Real) = [Float64(x)]
 _vector(x::AbstractArray{<:Real}) = Float64.(vec(x))
+
+# the transpose of a matrix as a new matrix, copied in blocks of 64 x 64 elements, which
+# is several times faster than permutedims for large matrices (an exact copy)
+function _transpose(x::AbstractMatrix{T}) where {T}
+    m, n = size(x)
+    y = Matrix{T}(undef, n, m)
+    b = 64
+    @inbounds for jj in 1:b:n, ii in 1:b:m
+        for j in jj:min(jj + b - 1, n), i in ii:min(ii + b - 1, m)
+            y[j, i] = x[i, j]
+        end
+    end
+    return y
+end

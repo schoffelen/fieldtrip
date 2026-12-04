@@ -34,6 +34,7 @@ export rectify, derivative, polyremoval, detrend, baselinecorrect, standardize, 
        lowpassfilter, highpassfilter, bandpassfilter, bandstopfilter
 
 include("util.jl")
+include("threads.jl")
 include("rectify.jl")
 include("derivative.jl")
 include("polyremoval.jl")
@@ -54,9 +55,11 @@ include("filters.jl")
 # complex data that throws a clear error, instead of a MethodError. This only depends
 # on the type of the data, so there is no cost for real data. Remove the function from
 # this list when complex support is added to it.
+# padding is not in this list: it accepts complex data (ft_preprocessing removes the padding
+# after the Hilbert transform)
 const _ComplexIn = Union{Complex,AbstractVecOrMat{<:Complex}}
 for f in (:derivative, :polyremoval, :detrend, :baselinecorrect, :standardize, :rereference,
-          :padding, :medfilt1, :medianfilter, :slidingrange, :smooth, :hilbert, :denoise,
+          :medfilt1, :medianfilter, :slidingrange, :smooth, :hilbert, :denoise,
           :dftfilter, :resample, :lowpassfilter, :highpassfilter, :bandpassfilter, :bandstopfilter)
     @eval $f(dat::_ComplexIn, args...; kwargs...) = _nocomplex($(string(f)))
 end
@@ -80,19 +83,30 @@ frees those at the end of the MEX call, and Julia frees them again when its garb
 collector runs the finalizers, at a later and unrelated call, which crashes MATLAB.
 """
 function mexcall(fname::AbstractString, args, options=Any[])
+    t0 = time_ns()
     empty!(_WARNINGS)
     _COLLECT[] = true
     try
         f  = getfield(Preproc, Symbol(fname))
         kw = _keywords(options)
         _checkkeywords(f, fname, kw)
-        return Any[true, f(_arglist(args)...; kw...), _warninglist()]
+        a  = _arglist(args)
+        t1 = time_ns()
+        out = f(a...; kw...)
+        _TIMING[1] = (time_ns() - t1) / 1e9
+        return Any[true, out, _warninglist()]
     catch err
+        _TIMING[1] = NaN
         return Any[false, sprint(showerror, err), _warninglist()]
     finally
         _COLLECT[] = false
+        _TIMING[2] = (time_ns() - t0) / 1e9
     end
 end
+
+# the time (in s) of the last call to mexcall: of the function itself, and of the whole
+# mexcall (including the conversion of the options); for the benchmarks
+const _TIMING = [0.0, 0.0]
 
 # A cell-array arrives as a Vector or Matrix of Any, and a single argument that is not
 # in a cell-array as itself.

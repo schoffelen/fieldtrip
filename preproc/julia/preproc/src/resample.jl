@@ -129,26 +129,43 @@ function _polyphase(x::Matrix{Float64}, p::Int, q::Int, variant::AbstractString)
     # upfirdn(x, hpad, p, q), of which only the samples delay+1:delay+Ly are kept;
     # sample k of the output is sample (k-1)*q+1 of the full convolution of the
     # upsampled data with the filter
-    y = zeros(size(x, 1), Ly)
-    for k in 1:Ly
-        m = (delay + k - 1) * q + 1          # index in the convolution
-        for c in axes(x, 1)
-            acc = 0.0
-            # the upsampled sample m-j+1 is nonzero if (m-j) is a multiple of p
-            j = mod(m - 1, p) + 1
-            while j <= Lh
-                i = (m - j) ÷ p + 1          # index in x
-                i < 1 && break
-                if i <= Lx
-                    acc += x[c, i] * hpad[j]
-                end
-                j += p
-            end
-            y[c, k] = acc
+    # the indices do not depend on the channel, so the channels are in the inner loop,
+    # which reads a contiguous column of x; for each channel the terms are added in the
+    # same order as in a loop over the channels outside
+    nchan = size(x, 1)
+    y = zeros(nchan, Ly)
+    # the output samples are split over the threads
+    let p = p, q = q                         # not boxed in the closure
+        _parallel_ranges(Ly, nchan * Ly * cld(Lh, p)) do r
+            _polyphase_samples!(y, x, hpad, p, q, delay, r)
         end
     end
     if variant == "compat"
         y .*= p                              # upfirdn in external/signal scales by p
+    end
+    return y
+end
+
+# the output samples r of _polyphase
+function _polyphase_samples!(y::Matrix{Float64}, x::Matrix{Float64}, hpad::Vector{Float64},
+                             p::Int, q::Int, delay::Int, r::UnitRange{Int})
+    nchan, Lx = size(x)
+    Lh = length(hpad)
+    @inbounds for k in r
+        m = (delay + k - 1) * q + 1          # index in the convolution
+        # the upsampled sample m-j+1 is nonzero if (m-j) is a multiple of p
+        j = mod(m - 1, p) + 1
+        while j <= Lh
+            i = (m - j) ÷ p + 1              # index in x
+            i < 1 && break
+            if i <= Lx
+                hj = hpad[j]
+                @simd for c in 1:nchan
+                    y[c, k] += x[c, i] * hj
+                end
+            end
+            j += p
+        end
     end
     return y
 end

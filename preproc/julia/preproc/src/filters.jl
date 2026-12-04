@@ -471,14 +471,31 @@ end
 # applying the filter, along the rows (channels by samples)
 
 # filter(b, a, x) along the rows with zero initial conditions
+# filters with at most this many coefficients are applied to all channels together
+const _MULTI_MAXCOEF = 32
+
 function _filter_rows(b::Vector{Float64}, a::Vector{Float64}, x::Matrix{Float64})
     n = max(length(b), length(a))
-    zi = zeros(n - 1)
-    y = similar(x)
-    for c in axes(x, 1)
-        y[c, :] = _filter(b, a, view(x, c, :), zi)
+    nchan, N = size(x)
+    if n <= _MULTI_MAXCOEF
+        # the channels are split over the threads
+        y = similar(x)
+        _parallel_ranges(nchan, 2 * n * nchan * N) do r
+            xr = _rows(x, r)
+            y[r, :] = _filter_multi(b, a, xr, zeros(size(xr, 1), n - 1))
+        end
+        return y
     end
-    return y
+    zi = zeros(n - 1)
+    # the channels are filtered as contiguous columns of the transposed data
+    xt = _transpose(x)
+    yt = similar(xt)
+    _parallel_ranges(nchan, n * nchan * N) do r
+        for c in r
+            yt[:, c] = _filter(b, a, view(xt, :, c), zi)
+        end
+    end
+    return _transpose(yt)
 end
 
 function _filtfilt_rows(b, a, x::Matrix{Float64}, variant::String)
@@ -487,11 +504,25 @@ function _filtfilt_rows(b, a, x::Matrix{Float64}, variant::String)
         all(isfinite, x) || throw(ArgumentError("Expected input signal to be finite."))
         (all(isfinite, b) && all(isfinite, a)) || throw(ArgumentError("Expected filter coefficients to be finite."))
     end
-    y = similar(x)
-    for c in axes(x, 1)
-        y[c, :] = _filtfilt(b, a, x[c, :], variant)
+    n = max(length(b), length(a))
+    nchan, N = size(x)
+    if n <= _MULTI_MAXCOEF
+        # the channels are split over the threads
+        y = similar(x)
+        _parallel_ranges(nchan, 4 * n * nchan * N) do r
+            y[r, :] = _filtfilt_multi(b, a, _rows(x, r), variant)
+        end
+        return y
     end
-    return y
+    # the channels are filtered as contiguous columns of the transposed data
+    xt = _transpose(x)
+    yt = similar(xt)
+    _parallel_ranges(nchan, 2 * n * nchan * N) do r
+        for c in r
+            yt[:, c] = _filtfilt(b, a, view(xt, :, c), variant)
+        end
+    end
+    return _transpose(yt)
 end
 
 # fftfilt(b, x) of the toolbox, along the rows of x
