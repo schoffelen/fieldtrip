@@ -108,6 +108,19 @@ messages of `firws` are not given. A Julia function with several outputs returns
 `standardize`), and a structure arrives in Julia as a `Dict`. Errors that are raised in
 Julia lose their MATLAB identifier and have `FieldTrip:preproc:julia`.
 
+Threads: in MATLAB, Julia runs with one thread (and no interactive thread), also if
+`JULIA_NUM_THREADS` is set. Mex.jl starts Julia without its signal handlers, and Julia's
+garbage collector needs those to stop the other threads (a safepoint is a memory page that
+is made unreadable), so with more threads MATLAB crashes (bus error) when the garbage
+collector runs while Julia code runs in parallel; an idle interactive thread crashes MATLAB
+at exit in the same way. Before every call `ft_julia_call` passes `maxNumCompThreads` to
+`Preproc.setthreads`, which sets the number of BLAS threads (OpenBLAS has its own threads),
+so that BLAS uses as many threads as MATLAB. Outside MATLAB, the filters, `smooth` and
+`resample` split their loops over channels or samples over the Julia threads
+(`_parallel_ranges` in `threads.jl`), with a result that is identical to that with one
+thread; threaded BLAS (e.g. `detrend`, `dftfilter`) may differ in the last bit. The Julia
+unit tests can be run with threads with `julia -t 4 --project=...`.
+
 Compare the Julia backend with the reference data, e.g. from MATLAB in `preproc/julia`:
 
     compare_with_reference([], 'ft_preproc_rectify', 'backend', 'julia')
