@@ -1,0 +1,2 @@
+# Julia package: the manifest depends on the Julia version
+FieldTrip/Manifest*.toml

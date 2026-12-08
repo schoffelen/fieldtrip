@@ -1,6 +1,7 @@
-using Test
+# The unit tests of FieldTrip.Preproc, included by runtests.jl
+
 using Statistics
-using Preproc
+using FieldTrip.Preproc
 
 # runs f and returns its result and the warnings that it gave with _warn, as mexcall
 # collects them for MATLAB
@@ -418,29 +419,32 @@ end
 
 @testset "mexcall" begin
     P = Preproc
-    @test P.mexcall("rectify", Any[[-1.0 2.0]]) == Any[true, [1.0 2.0], Any[]]
-    @test P.mexcall("rectify", Any[[-1.0 2.0]], Any[]) == Any[true, [1.0 2.0], Any[]]
-    r = P.mexcall("hilbert", Any[[1.0 2.0]], Any["option" "foo"])
+    @test FieldTrip.mexcall("Preproc", "rectify", Any[[-1.0 2.0]]) == Any[true, [1.0 2.0], Any[]]
+    @test FieldTrip.mexcall("Preproc", "rectify", Any[[-1.0 2.0]], Any[]) == Any[true, [1.0 2.0], Any[]]
+    r = FieldTrip.mexcall("Preproc", "hilbert", Any[[1.0 2.0]], Any["option" "foo"])
     @test r[1] == false && occursin("incorrect specification", r[2])
-    @test P.mexcall("nonexistent", Any[1.0])[1] == false
+    @test FieldTrip.mexcall("Preproc", "nonexistent", Any[1.0])[1] == false
+    # only the functions of the submodules can be called
+    r = FieldTrip.mexcall("Shared", "_mat", Any[1.0])
+    @test r[1] == false && occursin("unknown FieldTrip module Shared", r[2])
     # unknown options give an informative error
-    r = P.mexcall("hilbert", Any[[1.0 2.0]], Any["foo" 1.0 "bar" 2.0])
+    r = FieldTrip.mexcall("Preproc", "hilbert", Any[[1.0 2.0]], Any["foo" 1.0 "bar" 2.0])
     @test r[1] == false && occursin("unsupported options for hilbert: foo, bar", r[2])
     # an empty value means the default, as with ft_getopt
-    @test P.mexcall("hilbert", Any[[1.0 2.0]], Any["option", zeros(0, 0)])[2] == P.hilbert([1.0 2.0])
-    @test P.mexcall("polyremoval", Any[[1.0 2.0 4.0], 1.0], Any["begsample", zeros(0, 0), "flag", "no"])[2][1] ≈
+    @test FieldTrip.mexcall("Preproc", "hilbert", Any[[1.0 2.0]], Any["option", zeros(0, 0)])[2] == P.hilbert([1.0 2.0])
+    @test FieldTrip.mexcall("Preproc", "polyremoval", Any[[1.0 2.0 4.0], 1.0], Any["begsample", zeros(0, 0), "flag", "no"])[2][1] ≈
           P.polyremoval([1.0 2.0 4.0], 1; flag=false)[1]
     # a required argument that is empty
-    r = P.mexcall("polyremoval", Any[[1.0 2.0], zeros(0, 0)])
+    r = FieldTrip.mexcall("Preproc", "polyremoval", Any[[1.0 2.0], zeros(0, 0)])
     @test r[1] == false && occursin("the order of the polynomial should be specified", r[2])
     # warnings are returned as identifier and message pairs, also with an error
-    r = P.mexcall("derivative", Any[[1.0 NaN 3.0]])
+    r = FieldTrip.mexcall("Preproc", "derivative", Any[[1.0 NaN 3.0]])
     @test r[1] && r[3] == Any[Any["FieldTrip:dataContainsNaN", "data contains NaN values"]]
-    r = P.mexcall("polyremoval", Any[[1.0 NaN 3.0], 1.5])
+    r = FieldTrip.mexcall("Preproc", "polyremoval", Any[[1.0 NaN 3.0], 1.5])
     @test !r[1] && length(r[3]) == 1
-    @test P.mexcall("derivative", Any[[1.0 2.0 3.0]])[3] == Any[]
+    @test FieldTrip.mexcall("Preproc", "derivative", Any[[1.0 2.0 3.0]])[3] == Any[]
     # a structure arrives as a Dict, and a named tuple goes back as a structure
-    r = P.mexcall("standardize", Any[[1.0 2.0 3.0]], Any["state" Dict{String,Any}("s" => 0.0, "ss" => 0.0, "n" => 0.0)])
+    r = FieldTrip.mexcall("Preproc", "standardize", Any[[1.0 2.0 3.0]], Any["state" Dict{String,Any}("s" => 0.0, "ss" => 0.0, "n" => 0.0)])
     @test r[1] && r[2][2] isa NamedTuple
 end
 

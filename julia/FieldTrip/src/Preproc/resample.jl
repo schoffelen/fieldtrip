@@ -93,18 +93,17 @@ function _resample(dat::AbstractMatrix, Fold::Float64, Fnew::Float64, method::Ab
     return (_restore(T, Matrix{Float64}(datout)), Fnew)
 end
 
-# resample(x', p, q)': upsampling by p, the default anti-aliasing filter, and
-# downsampling by q, applied along the rows
-function _polyphase(x::Matrix{Float64}, p::Int, q::Int, variant::AbstractString)
-    if variant == "matlab"
-        p, q = _rat(p / q, 1e-12)
-    else
-        g = gcd(p, q)
-        p, q = p ÷ g, q ÷ g
-    end
-    p == 1 && q == 1 && return copy(x)
+# The anti-aliasing filter of resample for the reduced ratio p/q, as the toolbox designs
+# it: firls with a Kaiser window (beta 5) of 2*10*max(p,q)+1 coefficients. Designing it
+# takes as long as the convolution, so the filters are kept (they are small: 8 bytes per
+# coefficient, and only a few ratios are used); the cached vector is not modified.
+const _RESAMPLEFILTERS = Dict{Tuple{Int,Int,String},Vector{Float64}}()
+const _RESAMPLEFILTERLOCK = ReentrantLock()
 
-    # the filter
+function _resamplefilter(p::Int, q::Int, variant::String)
+    key = (p, q, variant)
+    h = lock(() -> get(_RESAMPLEFILTERS, key, nothing), _RESAMPLEFILTERLOCK)
+    h === nothing || return h
     pqmax = max(p, q)
     fc = 1 / 2 / pqmax
     L  = 2 * 10 * pqmax + 1
@@ -112,9 +111,37 @@ function _polyphase(x::Matrix{Float64}, p::Int, q::Int, variant::AbstractString)
     if variant == "matlab"
         h = p .* h ./ sum(h)
     end
+    lock(_RESAMPLEFILTERLOCK) do
+        length(_RESAMPLEFILTERS) >= 256 && empty!(_RESAMPLEFILTERS)
+        _RESAMPLEFILTERS[key] = h
+    end
+    return h
+end
+
+# resample(x', p, q)': upsampling by p, the default anti-aliasing filter, and
+# downsampling by q, applied along the rows
+function _polyphase(x::Matrix{Float64}, p::Int, q::Int, variant::AbstractString)
+    st = _polyphase_setup(size(x, 2), p, q, variant)
+    st === nothing && return copy(x)
+    return _polyphase!(zeros(size(x, 1), st.Ly), x, st)
+end
+
+# The reduced ratio, the padded filter, the delay and the number of output samples of
+# _polyphase for data of Lx samples; nothing if the ratio is 1 (no resampling).
+function _polyphase_setup(Lx::Int, p::Int, q::Int, variant::AbstractString)
+    if variant == "matlab"
+        p, q = _rat(p / q, 1e-12)
+    else
+        g = gcd(p, q)
+        p, q = p ÷ g, q ÷ g
+    end
+    p == 1 && q == 1 && return nothing
+
+    # the filter (designed once per p, q and variant)
+    h = _resamplefilter(p, q, String(variant))
+    L = length(h)
 
     # zero padding of the filter and the delay
-    Lx    = size(x, 2)
     Lhalf = (L - 1) / 2
     nz    = floor(Int, q - mod(Lhalf, q))
     delay = floor(Int, ceil(Lhalf + nz) / q)
@@ -123,31 +150,34 @@ function _polyphase(x::Matrix{Float64}, p::Int, q::Int, variant::AbstractString)
         nz1 += 1
     end
     hpad = vcat(zeros(nz), h, zeros(nz1))
-    Lh   = length(hpad)
     Ly   = ceil(Int, Lx * p / q)
+    return (p = p, q = q, hpad = hpad, delay = delay, Ly = Ly, compat = variant == "compat")
+end
 
-    # upfirdn(x, hpad, p, q), of which only the samples delay+1:delay+Ly are kept;
-    # sample k of the output is sample (k-1)*q+1 of the full convolution of the
-    # upsampled data with the filter
-    # the indices do not depend on the channel, so the channels are in the inner loop,
-    # which reads a contiguous column of x; for each channel the terms are added in the
-    # same order as in a loop over the channels outside
+# _polyphase into y (rows of x by st.Ly, overwritten), e.g. a contiguous view of a buffer
+# that is reused, which avoids the page faults of a new large array at every call.
+# upfirdn(x, hpad, p, q), of which only the samples delay+1:delay+Ly are kept; sample k of
+# the output is sample (k-1)*q+1 of the full convolution of the upsampled data with the
+# filter. The indices do not depend on the channel, so the channels are in the inner loop,
+# which reads a contiguous column of x; for each channel the terms are added in the same
+# order as in a loop over the channels outside.
+function _polyphase!(y::AbstractMatrix{Float64}, x::Matrix{Float64}, st)
+    size(y) == (size(x, 1), st.Ly) || throw(DimensionMismatch("the output of _polyphase! should be $(size(x, 1)) by $(st.Ly)"))
+    fill!(y, 0.0)
     nchan = size(x, 1)
-    y = zeros(nchan, Ly)
+    p, q, hpad, delay, Ly = st.p, st.q, st.hpad, st.delay, st.Ly
     # the output samples are split over the threads
-    let p = p, q = q                         # not boxed in the closure
-        _parallel_ranges(Ly, nchan * Ly * cld(Lh, p)) do r
-            _polyphase_samples!(y, x, hpad, p, q, delay, r)
-        end
+    _parallel_ranges(Ly, nchan * Ly * cld(length(hpad), p)) do r
+        _polyphase_samples!(y, x, hpad, p, q, delay, r)
     end
-    if variant == "compat"
+    if st.compat
         y .*= p                              # upfirdn in external/signal scales by p
     end
     return y
 end
 
 # the output samples r of _polyphase
-function _polyphase_samples!(y::Matrix{Float64}, x::Matrix{Float64}, hpad::Vector{Float64},
+function _polyphase_samples!(y::AbstractMatrix{Float64}, x::Matrix{Float64}, hpad::Vector{Float64},
                              p::Int, q::Int, delay::Int, r::UnitRange{Int})
     nchan, Lx = size(x)
     Lh = length(hpad)

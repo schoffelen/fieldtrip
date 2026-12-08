@@ -1,4 +1,4 @@
-# Small helpers shared by the functions in this package.
+# Small helpers shared by the submodules of FieldTrip.
 
 # Arguments arrive from MATLAB as doubles, also if they are integer-valued.
 function _int(x::Real, name::AbstractString)
@@ -58,9 +58,12 @@ _mat(x::AbstractMatrix) = x
 # are given as Julia warnings.
 const _WARNINGS = Tuple{String,String}[]
 const _COLLECT  = Ref(false)
+const _WARNLOCK = ReentrantLock()   # _warn can be called from tasks on several threads
 function _warn(id::AbstractString, msg::AbstractString)
     if _COLLECT[]
-        push!(_WARNINGS, (String(id), String(msg)))
+        lock(_WARNLOCK) do
+            push!(_WARNINGS, (String(id), String(msg)))
+        end
     else
         @warn msg id
     end

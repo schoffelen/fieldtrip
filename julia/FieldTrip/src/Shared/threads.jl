@@ -12,13 +12,13 @@
 # while Julia code runs in parallel (see ft_julia_call). The parallel loops are for Julia
 # outside MATLAB.
 
-const _NTHREADS = Ref(0)   # 0 until setthreads is called
+const _NTHREADS = Ref(0)   # 0 until setthreads is called, which means all Julia threads
 
 """
     setthreads(n)
 
 Sets the number of threads of BLAS to `n`, and the number of threads that the functions
-of Preproc and FFTW use to `n`, at most the number of Julia threads. Returns the latter.
+of FieldTrip and FFTW use to `n`, at most the number of Julia threads. Returns the latter.
 """
 function setthreads(n::Integer)
     n = max(Int(n), 1)
@@ -35,7 +35,9 @@ function setthreads(n::Integer)
 end
 const _NBLAS = Ref(0)
 
-_nthreads() = min(_NTHREADS[], Threads.nthreads(:default))
+# the number of threads for the parallel loops: as set by setthreads, or all Julia threads
+# if it has not been called (Julia outside MATLAB, e.g. started with julia -t 4)
+_nthreads() = _NTHREADS[] == 0 ? Threads.nthreads(:default) : min(_NTHREADS[], Threads.nthreads(:default))
 
 # the rows r of x, without a copy if these are all rows
 _rows(x::AbstractMatrix, r::UnitRange{Int}) = r == axes(x, 1) ? x : x[r, :]
