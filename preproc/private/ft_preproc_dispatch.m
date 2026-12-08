@@ -40,7 +40,7 @@ switch backend
     end
     [ok, msg] = ft_julia_call();
     if ok
-      % the options are passed as keyword arguments, see Preproc.mexcall
+      % the options are passed as keyword arguments, see FieldTrip.mexcall
       out = ft_julia_call(fname, args, [varargin juliavariants(fname)]);
       if numel(out)<nout
         % e.g. the brickwall filter has no filter coefficients
@@ -59,7 +59,7 @@ end
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 function tf = juliaported(fname)
-% the functions that have a Julia implementation in the package Preproc
+% the functions that have a Julia implementation in the Julia package (FieldTrip.Preproc)
 ported = {
   'ft_preproc_rectify'
   'ft_preproc_derivative'

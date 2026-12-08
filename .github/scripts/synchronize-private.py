@@ -556,6 +556,10 @@ sync_lists = [
     'inverse/private/ft_inv.m'
   ],
   [
+    'preproc/private/ft_julia_call.m',
+    'specest/julia/private/ft_julia_call.m'
+  ],
+  [
     'connectivity/private/ft_notice.m',
     'fileio/private/ft_notice.m',
     'forward/private/ft_notice.m',

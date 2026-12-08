@@ -10,7 +10,8 @@ for the full description of the phases.
     preproc/matlab/                  the original MATLAB implementations
     preproc/matlab/private/          their private helpers (moved down with them)
     preproc/private/                 helpers of the gateways (ft_preproc_dispatch, fixvarargin)
-    preproc/julia/                   Julia package, test cases, reference tools
+    preproc/julia/                   test cases, reference and comparison tools
+    julia/FieldTrip/src/Preproc/     the Julia code (FieldTrip.Preproc), see julia/README.md
 
 The changed originals take their required input arguments positionally, and their optional
 input arguments as key-value pairs, read with `ft_getopt`. The gateways have the same
@@ -45,8 +46,8 @@ the same names as the gateways); the originals are reached through
 | ----------- | --------------- |
 | MATLAB      | R2025b Update 5 (25.2.0.3177638), maci64 (Intel Mac) |
 | Julia       | 1.13.4 (x86_64), used throughout |
-| Mex.jl      | 0.1.1 (requires MATLAB.jl 0.8.x) |
-| MATLAB.jl   | 0.8.4 |
+| Mex.jl      | fork 0.2.0-DEV (github.com/schoffelen/Mex.jl, branch `fieldtrip`), MEX function built for the interleaved complex API |
+| MATLAB.jl   | fork 0.10.1-DEV (github.com/schoffelen/MATLAB.jl, branch `fieldtrip`) |
 | FFTW.jl     | 1.10.0 |
 | DSP.jl      | 0.8.7 |
 
@@ -59,20 +60,26 @@ Notes:
 - Functions that return a lazy wrapper (e.g. `transpose`, which returns a
   `Transpose`) arrive in MATLAB as a `struct`. Julia code called from MATLAB must
   return plain `Array`s.
-- Mex.jl 0.1.1 pins MATLAB.jl to 0.8.x, so MATLAB.jl stays at 0.8.4 for now.
+- Mex.jl and MATLAB.jl are used from the `fieldtrip` branches of the forks
+  schoffelen/Mex.jl and schoffelen/MATLAB.jl (since 5-6 Dec 2026), see `julia/README.md`:
+  MATLAB.jl 0.10 (the registered Mex.jl 0.1.1 pins 0.8.x and is not maintained), Julia
+  1.12 and later, and MATLAB's interleaved complex API (complex arrays from Julia to MATLAB
+  at ~5 GB/s instead of ~0.25 GB/s). The registered pair (Mex.jl 0.1.1 + MATLAB.jl 0.8.4)
+  still works.
 
 ## Julia package and bridge
 
-The Julia code is the package `Preproc` in `preproc/julia/preproc/`.
-Install its dependencies once per Julia version (`setup.jl` adds them to `Project.toml` and writes a `Manifest.toml`,
-which is ignored by git):
+The Julia code is the submodule `FieldTrip.Preproc` of the Julia package `FieldTrip` in
+`julia/FieldTrip/` (until 4 Dec 2026 the standalone package `Preproc` in
+`preproc/julia/preproc/`). Install its dependencies once per Julia version (`setup.jl` adds
+them to `Project.toml` and writes a `Manifest.toml`, which is ignored by git):
 
-    julia preproc/julia/setup.jl
-    julia --project=preproc/julia/preproc preproc/julia/preproc/test/runtests.jl   # Julia unit tests
+    julia julia/setup.jl
+    julia --project=julia/FieldTrip julia/FieldTrip/test/runtests.jl   # Julia unit tests
 
 `preproc/private/ft_julia_call.m` starts the Julia that is embedded in MATLAB (Mex.jl)
 at the first call, activates the package environment, loads the package, and keeps the
-session alive. The functions are called through `Preproc.mexcall`, which catches
+session alive. The functions are called through `FieldTrip.mexcall`, which catches
 Julia errors and returns them as a message; `ft_julia_call` re-raises them as MATLAB errors
 (identifier `FieldTrip:preproc:julia`). A Julia exception must never reach Mex.jl itself:
 its conversion into a MATLAB MException leaves Julia-owned wrappers around mxArrays that
@@ -114,10 +121,12 @@ garbage collector needs those to stop the other threads (a safepoint is a memory
 is made unreadable), so with more threads MATLAB crashes (bus error) when the garbage
 collector runs while Julia code runs in parallel; an idle interactive thread crashes MATLAB
 at exit in the same way. Before every call `ft_julia_call` passes `maxNumCompThreads` to
-`Preproc.setthreads`, which sets the number of BLAS threads (OpenBLAS has its own threads),
+`FieldTrip.setthreads`, which sets the number of BLAS threads (OpenBLAS has its own threads),
 so that BLAS uses as many threads as MATLAB. Outside MATLAB, the filters, `smooth` and
-`resample` split their loops over channels or samples over the Julia threads
-(`_parallel_ranges` in `threads.jl`), with a result that is identical to that with one
+`resample` (and in `FieldTrip.Specest` the tapers of `mtmfft` and the frequencies and
+tapers of `mtmconvol`, `wavelet` and `hilbert`) split their loops over the Julia threads,
+all of them unless `FieldTrip.setthreads` sets fewer
+(`_parallel_ranges` in `julia/FieldTrip/src/Shared/threads.jl`), with a result that is identical to that with one
 thread; threaded BLAS (e.g. `detrend`, `dftfilter`) may differ in the last bit. The Julia
 unit tests can be run with threads with `julia -t 4 --project=...`.
 

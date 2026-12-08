@@ -25,13 +25,13 @@ function result = benchmark_preproc(varargin)
 %   compile    per function the time of the first Julia call (mostly compilation), in s
 %   timing     per function and size the minimum time of a call with MATLAB, with Julia
 %              (the total as seen from MATLAB), of the Julia function itself, and of
-%              Preproc.mexcall, in s
+%              FieldTrip.mexcall, in s
 %   overhead   per data size the time of rectify with Julia (total, function, mexcall),
 %              which is dominated by the transfer of the data between MATLAB and Julia
 %   pipeline   per FT_PREPROCESSING configuration the minimum time with each backend
 %
-% The time of the Julia function itself and of Preproc.mexcall are measured in Julia
-% (Preproc._TIMING). The difference between the total and mexcall is the MATLAB side
+% The time of the Julia function itself and of FieldTrip.mexcall are measured in Julia
+% (FieldTrip._TIMING). The difference between the total and mexcall is the MATLAB side
 % (gateway, dispatch, ft_julia_call) plus the conversion of the input and output by
 % Mex.jl; the difference between mexcall and the function is the handling of the
 % options in Julia.
@@ -83,8 +83,8 @@ result.info = struct( ...
   'julia',          jl.eval('string(VERSION)'), ...
   'juliathreads',   double(jl.eval('Threads.nthreads()')), ...
   'interactive',    double(jl.eval('Threads.nthreads(:interactive)')), ...
-  'blasthreads',    double(jl.eval('Int(Preproc.LinearAlgebra.BLAS.get_num_threads())')), ...
-  'fftwthreads',    double(jl.eval('try; Int(Preproc.FFTW.get_num_threads()); catch; -1; end')), ...
+  'blasthreads',    double(jl.eval('Int(FieldTrip.Shared.LinearAlgebra.BLAS.get_num_threads())')), ...
+  'fftwthreads',    double(jl.eval('try; Int(FieldTrip.Shared.FFTW.get_num_threads()); catch; -1; end')), ...
   'computer',       computer);
 fprintf('MATLAB %s with %d threads, Julia %s with %d threads (%d interactive), BLAS %d threads, FFTW %d threads\n', ...
   result.info.matlab, result.info.matlabthreads, result.info.julia, result.info.juliathreads, result.info.interactive, ...
@@ -171,7 +171,7 @@ while n<3 || (total<mintime && n<20)
   n = n + 1;
   t = min(t, dt);
   if julia
-    tj = jl.eval('Preproc._TIMING');
+    tj = jl.eval('FieldTrip._TIMING');
     tf = min(tf, tj(1));
     tx = min(tx, tj(2));
   end
